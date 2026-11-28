@@ -96,4 +96,67 @@ sam build --template-file infra/template.yaml
 cfn-guard validate --rules guardrails/trulense-wa.guard --data infra/template.yaml --show-summary fail
 ```
 
-*(Note: `sam` and `cfn-lint` are not installed on this local Windows machine; `.github/workflows/ci.yml` runs `cfn-lint`, `sam validate --lint`, and `sam build` automatically in CI without AWS credentials.)*
+*(Note: `sam` and `cfn-lint` are not installed on this local Windows machine; `.github/workflows/ci.yml` runs `cfn-lint`, `sam validate --lint`, `cfn-guard`, and `sam build` automatically in CI without AWS credentials.)*
+
+---
+
+## 6. Reproducible Two-Stage Deployment Workflow (`ap-southeast-1`, Run Only With Explicit Approval)
+
+> **Status:** Not executed (`$0.00` AWS spend). Distinguish **Local Verification** (`npm test`, `build:lambda`), **CI Verification** (GitHub Actions `verify` + `iac-validate`), **AWS Deployment** (`sam deploy` + Amplify), and **Live Smoke Testing** (`scripts/smoke-test-aws.mjs`).
+
+### Check Account Lambda Concurrency Quota First
+```powershell
+aws lambda get-account-settings --region ap-southeast-1 --query "AccountLimit.{ConcurrentExecutions:ConcurrentExecutions,UnreservedConcurrentExecutions:UnreservedConcurrentExecutions}"
+```
+- Default SAM reservations are `ReadReservedConcurrentExecutions=4`, `SubmitReservedConcurrentExecutions=2`, `ModerationReservedConcurrentExecutions=2` (total `8 <= AccountLambdaConcurrencyBudget=10`).
+- If the account quota cannot accommodate reserved concurrency, set `EnableReservedConcurrency=false` (omits `ReservedConcurrentExecutions` via `AWS::NoValue`; API Gateway `ThrottlingRateLimit: 10` / `ThrottlingBurstLimit: 20` remains active).
+
+### Stage A — Initial Development Backend Deployment (SAM)
+1. Validate and build:
+   ```powershell
+   sam validate --template-file infra/template.yaml --lint --region ap-southeast-1
+   sam build --template-file infra/template.yaml
+   ```
+2. Deploy `trulense-dev` with `EnableBedrock=false` and initial `localhost` URLs:
+   ```powershell
+   sam deploy --stack-name trulense-dev --region ap-southeast-1 --capabilities CAPABILITY_IAM --resolve-s3 `
+     --parameter-overrides EnvironmentName=dev CorsAllowedOrigin=http://localhost:5173 CognitoCallbackUrl=http://localhost:5173 CognitoLogoutUrl=http://localhost:5173 AccountLambdaConcurrencyBudget=10 EnableReservedConcurrency=true ReadReservedConcurrentExecutions=4 SubmitReservedConcurrentExecutions=2 ModerationReservedConcurrentExecutions=2 BudgetAlertEmail=OWNER_EMAIL AlarmNotificationEmail=OWNER_EMAIL EnableBedrock=false
+   ```
+3. Retrieve CloudFormation outputs (`HttpApiUrl`, `UserPoolId`, `UserPoolClientId`, `CognitoHostedUiDomain`, `TableName`, `ModeratorsGroupName`).
+
+### Stage B — Amplify Hosting, Exact CSP Headers & Final SAM Update
+1. Create/connect the AWS Amplify Hosting app/branch (`amplify.yml`) and set frontend env vars:
+   - `VITE_DATA_MODE=api`
+   - `VITE_API_BASE_URL=<HttpApiUrl>`
+   - `VITE_COGNITO_DOMAIN=<CognitoHostedUiDomain>` *(hostname only, no `https://`)*
+   - `VITE_COGNITO_CLIENT_ID=<UserPoolClientId>`
+   - `VITE_COGNITO_REDIRECT_URI=https://<app-id>.amplifyapp.com`
+2. Generate exact non-wildcard CSP headers (`customHttp.yml`) from SAM outputs and apply them to Amplify:
+   ```powershell
+   node scripts/generate-amplify-headers.mjs --api-url "<HttpApiUrl>" --cognito-domain "<CognitoHostedUiDomain>" --region ap-southeast-1 --out-yaml customHttp.yml
+   aws amplify update-app --app-id "<AMPLIFY_APP_ID>" --region ap-southeast-1 --custom-headers (Get-Content customHttp.yml -Raw)
+   ```
+   *(Verify in browser DevTools → Network → `index.html` response headers that `Content-Security-Policy` lists only the exact `execute-api`, `auth.*.amazoncognito.com`, and `cognito-idp` origins with no `*` wildcards.)*
+3. Update SAM parameters to replace `localhost` with the exact Amplify `https://` origin:
+   ```powershell
+   sam deploy --stack-name trulense-dev --region ap-southeast-1 --capabilities CAPABILITY_IAM --resolve-s3 `
+     --parameter-overrides EnvironmentName=dev CorsAllowedOrigin=https://<app-id>.amplifyapp.com CognitoCallbackUrl=https://<app-id>.amplifyapp.com CognitoLogoutUrl=https://<app-id>.amplifyapp.com AccountLambdaConcurrencyBudget=10 EnableReservedConcurrency=true ReadReservedConcurrentExecutions=4 SubmitReservedConcurrentExecutions=2 ModerationReservedConcurrentExecutions=2 BudgetAlertEmail=OWNER_EMAIL AlarmNotificationEmail=OWNER_EMAIL EnableBedrock=false
+   ```
+4. Seed DynamoDB idempotently (`seedDemoData.ts` requires `dynamodb:PutItem` with `ConditionExpression: attribute_not_exists(PK)`):
+   ```powershell
+   $env:TABLE_NAME="<TableName>"; $env:AWS_REGION="ap-southeast-1"; npm.cmd run seed:aws
+   ```
+5. Create Cognito test/moderator users and add moderator(s) to `moderators` (`ModeratorsGroupName`):
+   ```powershell
+   aws cognito-idp admin-add-user-to-group --user-pool-id "<UserPoolId>" --username "<MODERATOR_EMAIL>" --group-name moderators --region ap-southeast-1
+   ```
+6. Run live end-to-end smoke tests (not run until deployed):
+   ```powershell
+   $env:API_BASE_URL="<HttpApiUrl>"
+   $env:USER_BEARER_TOKEN="<CONTRIBUTOR_ACCESS_TOKEN>"
+   $env:MODERATOR_BEARER_TOKEN="<MODERATOR_ACCESS_TOKEN>"
+   $env:COGNITO_DOMAIN="<CognitoHostedUiDomain>"
+   $env:COGNITO_CLIENT_ID="<UserPoolClientId>"
+   $env:AMPLIFY_ORIGIN="https://<app-id>.amplifyapp.com"
+   node scripts/smoke-test-aws.mjs
+   ```

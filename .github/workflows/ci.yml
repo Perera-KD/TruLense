@@ -76,6 +76,7 @@ jobs:
           cfn-guard validate --rules guardrails/trulense-wa.guard --data infra/template.yaml --show-summary fail
           cfn-guard validate --rules guardrails/trulense-wa.guard --data guardrails/fixtures/pass-dev.yaml --show-summary fail
           cfn-guard validate --rules guardrails/trulense-wa.guard --data guardrails/fixtures/pass-prod.yaml --show-summary fail
+          cfn-guard validate --rules guardrails/trulense-wa.guard --data guardrails/fixtures/pass-concurrency-disabled.yaml --show-summary fail
           for fixture in guardrails/fixtures/fail-*.yaml; do
             echo "Testing negative guardrail fixture: $fixture"
             if cfn-guard validate --rules guardrails/trulense-wa.guard --data "$fixture" --show-summary fail; then

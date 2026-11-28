@@ -12,6 +12,7 @@ import { createAiAnalyzerFromEnv } from '../ai/createAiAnalyzer.ts';
 import { loadLambdaConfig } from '../config/envConfig.ts';
 import { ConsoleJsonLogger, type StructuredLogger } from '../logging/logger.ts';
 import { DynamoDBRepository } from '../persistence/dynamoDbRepository.ts';
+import { normalizeApiGatewayPath } from './normalizeApiGatewayPath.ts';
 
 export interface ApiGatewayHttpEventV2 {
   rawPath?: string;
@@ -19,6 +20,7 @@ export interface ApiGatewayHttpEventV2 {
   body?: string | null;
   isBase64Encoded?: boolean;
   requestContext?: {
+    stage?: string;
     http?: {
       method?: string;
       path?: string;
@@ -60,7 +62,7 @@ export function createReadHandler(
   return async function handler(event: ApiGatewayHttpEventV2): Promise<ApiGatewayHttpResultV2> {
     const startedAt = performance.now();
     const method = (event.requestContext?.http?.method ?? 'GET').toUpperCase();
-    const rawPath = (event.rawPath ?? event.requestContext?.http?.path ?? '/').replace(/\/+$/, '') || '/';
+    const rawPath = normalizeApiGatewayPath(event, '/');
     const requestId = randomUUID();
     let statusCode = 200;
     let errorCode: string | undefined;

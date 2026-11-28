@@ -13,6 +13,7 @@ import { MODERATORS_GROUP } from '../auth/authMiddleware.ts';
 import { loadLambdaConfig } from '../config/envConfig.ts';
 import { ConsoleJsonLogger, type StructuredLogger } from '../logging/logger.ts';
 import { DynamoDBRepository } from '../persistence/dynamoDbRepository.ts';
+import { normalizeApiGatewayPath } from './normalizeApiGatewayPath.ts';
 import type { ApiGatewayHttpResultV2 } from './readHandler.ts';
 import type { ApiGatewayAuthorizedEventV2 } from './submitHandler.ts';
 
@@ -73,11 +74,7 @@ export function createModerationHandler(
   ): Promise<ApiGatewayHttpResultV2> {
     const startedAt = performance.now();
     const method = (event.requestContext?.http?.method ?? 'GET').toUpperCase();
-    const rawPath =
-      (event.rawPath ?? event.requestContext?.http?.path ?? '/api/v1/moderation/evidence').replace(
-        /\/+$/,
-        '',
-      ) || '/';
+    const rawPath = normalizeApiGatewayPath(event, '/api/v1/moderation/evidence');
     const requestId = randomUUID();
     let statusCode = 200;
     let errorCode: string | undefined;

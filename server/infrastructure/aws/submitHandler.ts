@@ -10,6 +10,7 @@ import {
 import { loadLambdaConfig } from '../config/envConfig.ts';
 import { ConsoleJsonLogger, type StructuredLogger } from '../logging/logger.ts';
 import { DynamoDBRepository } from '../persistence/dynamoDbRepository.ts';
+import { normalizeApiGatewayPath } from './normalizeApiGatewayPath.ts';
 import type { ApiGatewayHttpResultV2 } from './readHandler.ts';
 
 export interface ApiGatewayAuthorizedEventV2 {
@@ -18,6 +19,7 @@ export interface ApiGatewayAuthorizedEventV2 {
   body?: string | null;
   isBase64Encoded?: boolean;
   requestContext?: {
+    stage?: string;
     http?: {
       method?: string;
       path?: string;
@@ -54,7 +56,7 @@ export function createSubmitHandler(
   ): Promise<ApiGatewayHttpResultV2> {
     const startedAt = performance.now();
     const method = (event.requestContext?.http?.method ?? 'POST').toUpperCase();
-    const rawPath = (event.rawPath ?? event.requestContext?.http?.path ?? '/api/v1/evidence').replace(/\/+$/, '') || '/';
+    const rawPath = normalizeApiGatewayPath(event, '/api/v1/evidence');
     const requestId = randomUUID();
     let statusCode = 201;
     let errorCode: string | undefined;

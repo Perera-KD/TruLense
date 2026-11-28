@@ -7,8 +7,8 @@ resolve_s3 = true
 s3_prefix = "trulense-dev"
 region = "ap-southeast-1"
 capabilities = "CAPABILITY_IAM"
-# Dev example (for prod, set EnvironmentName=prod, https:// origins/callbacks, and BudgetAlertEmail)
-parameter_overrides = "EnvironmentName=dev CorsAllowedOrigin=http://localhost:5173 CognitoCallbackUrl=http://localhost:5173 CognitoLogoutUrl=http://localhost:5173 ReadReservedConcurrentExecutions=10 EnableBedrock=false"
+# Stage A dev example (total reserved concurrency = 4 + 2 + 2 = 8 <= AccountLambdaConcurrencyBudget=10)
+parameter_overrides = "EnvironmentName=dev CorsAllowedOrigin=http://localhost:5173 CognitoCallbackUrl=http://localhost:5173 CognitoLogoutUrl=http://localhost:5173 AccountLambdaConcurrencyBudget=10 EnableReservedConcurrency=true ReadReservedConcurrentExecutions=4 SubmitReservedConcurrentExecutions=2 ModerationReservedConcurrentExecutions=2 EnableBedrock=false"
 
 [prod.deploy.parameters]
 stack_name = "trulense-prod"
@@ -16,4 +16,4 @@ resolve_s3 = true
 s3_prefix = "trulense-prod"
 region = "ap-southeast-1"
 capabilities = "CAPABILITY_IAM"
-parameter_overrides = "EnvironmentName=prod CorsAllowedOrigin=https://REPLACE_WITH_AMPLIFY_DOMAIN.amplifyapp.com CognitoCallbackUrl=https://REPLACE_WITH_AMPLIFY_DOMAIN.amplifyapp.com CognitoLogoutUrl=https://REPLACE_WITH_AMPLIFY_DOMAIN.amplifyapp.com BudgetAlertEmail=REPLACE_WITH_OWNER_EMAIL AlarmNotificationEmail=REPLACE_WITH_OWNER_EMAIL ReadReservedConcurrentExecutions=10 EnableBedrock=false"
+parameter_overrides = "EnvironmentName=prod CorsAllowedOrigin=https://REPLACE_WITH_AMPLIFY_DOMAIN.amplifyapp.com CognitoCallbackUrl=https://REPLACE_WITH_AMPLIFY_DOMAIN.amplifyapp.com CognitoLogoutUrl=https://REPLACE_WITH_AMPLIFY_DOMAIN.amplifyapp.com BudgetAlertEmail=REPLACE_WITH_OWNER_EMAIL AlarmNotificationEmail=REPLACE_WITH_OWNER_EMAIL AccountLambdaConcurrencyBudget=10 EnableReservedConcurrency=true ReadReservedConcurrentExecutions=4 SubmitReservedConcurrentExecutions=2 ModerationReservedConcurrentExecutions=2 EnableBedrock=false"

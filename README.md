@@ -97,6 +97,7 @@ flowchart LR
 ├── shared/               # Shared domain types, scorer, trust ranker, self-audit data
 ├── infra/                # AWS SAM template (template.yaml) & samconfig example
 ├── guardrails/           # cfn-guard rules (trulense-wa.guard) & pass/fail fixtures
+├── scripts/              # Deployment CSP generator & post-deploy AWS smoke test
 ├── docs/                 # Architecture, API, Deployment, Guardrails, Pre-Deploy Audit
 └── .github/workflows/    # CI pipeline (verify + iac-validate)
 ```

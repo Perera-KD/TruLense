@@ -1,0 +1,55 @@
+AWSTemplateFormatVersion: '2010-09-09'
+Transform: AWS::Serverless-2016-10-31
+Description: Negative fixture violating REL05-BP02 (invalid ReservedConcurrentExecutions: 0 on SubmitEvidenceFunction).
+Globals:
+  Function:
+    Tags:
+      Project: trulense
+      Environment: dev
+Resources:
+  TruLenseCoreTable:
+    Type: AWS::DynamoDB::Table
+    Properties:
+      SSESpecification:
+        SSEEnabled: true
+      PointInTimeRecoverySpecification:
+        PointInTimeRecoveryEnabled: false
+      Tags:
+        - Key: Project
+          Value: trulense
+        - Key: Environment
+          Value: dev
+  TruLenseHttpApi:
+    Type: AWS::Serverless::HttpApi
+    Properties:
+      DefaultRouteSettings:
+        ThrottlingBurstLimit: 20
+        ThrottlingRateLimit: 10
+      Tags:
+        - Key: Project
+          Value: trulense
+        - Key: Environment
+          Value: dev
+  SubmitEvidenceFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      FunctionName: trulense-submit-evidence-dev
+      Handler: server/infrastructure/aws/submitHandler.handler
+      ReservedConcurrentExecutions: 0
+      Policies:
+        - Version: '2012-10-17'
+          Statement:
+            - Effect: Allow
+              Action:
+                - dynamodb:PutItem
+              Resource: !GetAtt TruLenseCoreTable.Arn
+  SubmitEvidenceLogGroup:
+    Type: AWS::Logs::LogGroup
+    Properties:
+      RetentionInDays: 7
+  SubmitErrorsAlarm:
+    Type: AWS::CloudWatch::Alarm
+    Properties:
+      Namespace: AWS/Lambda
+      MetricName: Errors
+      Threshold: 1

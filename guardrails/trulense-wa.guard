@@ -15,15 +15,27 @@ rule wa_rel09_bp03_dynamodb_pitr_configured when %ddb_tables !empty {
 }
 
 # 3. REL05-BP02 (S07.md): Throttle requests / cap concurrency on write & moderation Lambdas.
+# Supports either literal integer 1..10 OR parameter-driven !If [UseReservedConcurrency, !Ref ..., !Ref AWS::NoValue].
 let write_functions = Resources.*[
   Type == 'AWS::Serverless::Function'
   Properties.Handler == /submitHandler|moderationHandler/
 ]
 
 rule wa_rel05_bp02_write_lambda_reserved_concurrency when %write_functions !empty {
-  %write_functions.Properties.ReservedConcurrentExecutions exists <<WA REL05-BP02 (Concurrency & Cost Guardrail): Write/moderation Lambdas must set ReservedConcurrentExecutions.>>
-  %write_functions.Properties.ReservedConcurrentExecutions >= 1 <<WA REL05-BP02 (Concurrency & Cost Guardrail): ReservedConcurrentExecutions must be >= 1.>>
-  %write_functions.Properties.ReservedConcurrentExecutions <= 10 <<WA REL05-BP02 (Concurrency & Cost Guardrail): ReservedConcurrentExecutions must be <= 10 to prevent runaway invocations.>>
+  when Parameters.EnableReservedConcurrency.Default == 'false' {
+    %write_functions.Properties.ReservedConcurrentExecutions not exists or %write_functions.Properties.ReservedConcurrentExecutions['Fn::If'][0] == 'UseReservedConcurrency'
+  }
+  when Parameters.EnableReservedConcurrency.Default != 'false' {
+    %write_functions.Properties.ReservedConcurrentExecutions exists <<WA REL05-BP02 (Concurrency & Cost Guardrail): Write/moderation Lambdas must configure ReservedConcurrentExecutions (or set EnableReservedConcurrency=false explicitly).>>
+    when %write_functions.Properties.ReservedConcurrentExecutions is_int {
+      %write_functions.Properties.ReservedConcurrentExecutions >= 1 <<WA REL05-BP02 (Concurrency & Cost Guardrail): ReservedConcurrentExecutions must be >= 1.>>
+      %write_functions.Properties.ReservedConcurrentExecutions <= 10 <<WA REL05-BP02 (Concurrency & Cost Guardrail): ReservedConcurrentExecutions must be <= 10 to prevent runaway invocations.>>
+    }
+    when %write_functions.Properties.ReservedConcurrentExecutions is_struct {
+      %write_functions.Properties.ReservedConcurrentExecutions['Fn::If'][0] == 'UseReservedConcurrency' <<WA REL05-BP02 (Concurrency & Cost Guardrail): Conditional ReservedConcurrentExecutions must use UseReservedConcurrency.>>
+      %write_functions.Properties.ReservedConcurrentExecutions['Fn::If'][2].Ref == 'AWS::NoValue' <<WA REL05-BP02 (Concurrency & Cost Guardrail): Disabled concurrency branch must omit property via AWS::NoValue.>>
+    }
+  }
 }
 
 # 4. SEC07-BP04 (S27.md): Define scalable data lifecycle management (CloudWatch LogGroup retention).

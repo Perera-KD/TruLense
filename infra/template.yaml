@@ -30,12 +30,34 @@ Parameters:
     Default: http://localhost:5173
     AllowedPattern: '^(https://[a-zA-Z0-9.-]+(:[0-9]{1,5})?(/[^\s]*)?|http://localhost:(5173|3000|4173)(/[^\s]*)?)$'
     ConstraintDescription: Must be a valid https:// logout URL (or http://localhost:5173|3000|4173 in dev).
-  ReadReservedConcurrentExecutions:
+  AccountLambdaConcurrencyBudget:
     Type: Number
     Default: 10
+    MinValue: 0
+    Description: Total Lambda concurrency budget available in the target AWS account (e.g. 10 for new accounts, or 0 if disabling reserved concurrency).
+  EnableReservedConcurrency:
+    Type: String
+    Default: 'true'
+    AllowedValues: ['true', 'false']
+    Description: Enable per-function ReservedConcurrentExecutions (set 'false' on low-quota accounts; API Gateway throttling remains active).
+  ReadReservedConcurrentExecutions:
+    Type: Number
+    Default: 4
     MinValue: 1
     MaxValue: 100
-    Description: Reserved concurrency cap for ReadCompaniesFunction (prevents runaway Bedrock/read scaling).
+    Description: Reserved concurrency cap for ReadCompaniesFunction when EnableReservedConcurrency=true (Read+Submit+Moderation must be <= AccountLambdaConcurrencyBudget).
+  SubmitReservedConcurrentExecutions:
+    Type: Number
+    Default: 2
+    MinValue: 1
+    MaxValue: 10
+    Description: Reserved concurrency cap for SubmitEvidenceFunction when EnableReservedConcurrency=true.
+  ModerationReservedConcurrentExecutions:
+    Type: Number
+    Default: 2
+    MinValue: 1
+    MaxValue: 10
+    Description: Reserved concurrency cap for ModerateEvidenceFunction when EnableReservedConcurrency=true.
   BedrockModelId:
     Type: String
     Default: amazon.nova-micro-v1:0
@@ -81,6 +103,7 @@ Conditions:
   HasAlarmEmail: !Not [!Equals [!Ref AlarmNotificationEmail, '']]
   HasCustomCognitoDomain: !Not [!Equals [!Ref CognitoDomainPrefix, '']]
   IsBedrockEnabled: !Equals [!Ref EnableBedrock, 'true']
+  UseReservedConcurrency: !Equals [!Ref EnableReservedConcurrency, 'true']
 
 Globals:
   Function:
@@ -241,7 +264,10 @@ Resources:
       FunctionName: !Sub trulense-read-companies-${EnvironmentName}
       CodeUri: ../
       Handler: server/infrastructure/aws/readHandler.handler
-      ReservedConcurrentExecutions: !Ref ReadReservedConcurrentExecutions
+      ReservedConcurrentExecutions: !If
+        - UseReservedConcurrency
+        - !Ref ReadReservedConcurrentExecutions
+        - !Ref AWS::NoValue
       Environment:
         Variables:
           ENABLE_BEDROCK: !Ref EnableBedrock
@@ -316,7 +342,7 @@ Resources:
     Metadata:
       BuildMethod: esbuild
       BuildProperties:
-        Format: esm
+        Format: cjs
         Minify: true
         Target: es2023
         Sourcemap: true
@@ -336,7 +362,10 @@ Resources:
       FunctionName: !Sub trulense-submit-evidence-${EnvironmentName}
       CodeUri: ../
       Handler: server/infrastructure/aws/submitHandler.handler
-      ReservedConcurrentExecutions: 2
+      ReservedConcurrentExecutions: !If
+        - UseReservedConcurrency
+        - !Ref SubmitReservedConcurrentExecutions
+        - !Ref AWS::NoValue
       Policies:
         - Version: '2012-10-17'
           Statement:
@@ -360,7 +389,7 @@ Resources:
     Metadata:
       BuildMethod: esbuild
       BuildProperties:
-        Format: esm
+        Format: cjs
         Minify: true
         Target: es2023
         Sourcemap: true
@@ -380,7 +409,10 @@ Resources:
       FunctionName: !Sub trulense-moderate-evidence-${EnvironmentName}
       CodeUri: ../
       Handler: server/infrastructure/aws/moderationHandler.handler
-      ReservedConcurrentExecutions: 2
+      ReservedConcurrentExecutions: !If
+        - UseReservedConcurrency
+        - !Ref ModerationReservedConcurrentExecutions
+        - !Ref AWS::NoValue
       Policies:
         - Version: '2012-10-17'
           Statement:
@@ -414,7 +446,7 @@ Resources:
     Metadata:
       BuildMethod: esbuild
       BuildProperties:
-        Format: esm
+        Format: cjs
         Minify: true
         Target: es2023
         Sourcemap: true

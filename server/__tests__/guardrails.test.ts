@@ -31,9 +31,11 @@ describe('Well-Architected cfn-guard CI guardrails', () => {
   it('provides positive dev/prod fixtures, negative violation fixtures, and CI cfn-guard execution', () => {
     expect(existsSync(resolve(root, 'guardrails/fixtures/pass-dev.yaml'))).toBe(true);
     expect(existsSync(resolve(root, 'guardrails/fixtures/pass-prod.yaml'))).toBe(true);
+    expect(existsSync(resolve(root, 'guardrails/fixtures/pass-concurrency-disabled.yaml'))).toBe(true);
     expect(existsSync(resolve(root, 'guardrails/fixtures/fail-dynamodb-no-sse.yaml'))).toBe(true);
     expect(existsSync(resolve(root, 'guardrails/fixtures/fail-wildcard-iam.yaml'))).toBe(true);
     expect(existsSync(resolve(root, 'guardrails/fixtures/fail-no-throttle-no-alarm.yaml'))).toBe(true);
+    expect(existsSync(resolve(root, 'guardrails/fixtures/fail-invalid-concurrency.yaml'))).toBe(true);
 
     const ciContent = readFileSync(ciPath, 'utf8');
     expect(ciContent).toContain('cfn-guard validate --rules guardrails/trulense-wa.guard --data infra/template.yaml');

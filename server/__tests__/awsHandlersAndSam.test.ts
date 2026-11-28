@@ -212,7 +212,8 @@ describe('Lambda adapters & SAM template readiness', () => {
     expect(template).toContain('CognitoHostedUiDomain:');
 
     // Verify ReadCompaniesFunction concurrency cap, conditional SNS alarms, and prod SAM Rules
-    expect(readBlock).toContain('ReservedConcurrentExecutions: !Ref ReadReservedConcurrentExecutions');
+    expect(readBlock).toContain('ReservedConcurrentExecutions: !If');
+    expect(readBlock).toContain('- !Ref ReadReservedConcurrentExecutions');
     expect(template).toContain('TruLenseAlarmTopic:');
     expect(template).toContain('Condition: HasAlarmEmail');
     expect(template).toContain('AlarmActions: !If');
