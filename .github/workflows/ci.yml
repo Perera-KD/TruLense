@@ -87,3 +87,6 @@ jobs:
 
       - name: Build SAM deployment package
         run: sam build --template-file infra/template.yaml
+
+      - name: Smoke test built SAM CJS Lambda artifacts
+        run: node scripts/verify-sam-build.mjs

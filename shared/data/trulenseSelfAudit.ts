@@ -15,7 +15,7 @@ export const TRULENSE_COMPANY_ID = 'comp-trulense';
  * Traceable self-audit dataset for "TruLense: Auditing Its Own Promises".
  *
  * Every claim comes from README.md / docs/ARCHITECTURE.md / docs/PHASE-3E-VALIDATION.md.
- * Every Before status comes from aws-well-architected-review-report.prev-20261128T100604Z.md
+ * Every Before status comes from docs/well-architected/report.md
  * (Run ID: 20261128T044300Z-trul, internal_knowledge_disclosed, 0 BP pages read).
  * Every After status comes from aws-well-architected-review-ledger/S01.md..S43.md
  * (Run ID: 20261128T100604Z-tl4e, mcp_read via AWS Documentation MCP).
@@ -43,7 +43,7 @@ export const TRULENSE_SELF_AUDIT: TruLenseSelfAudit = {
       retrievalMethod: 'internal_knowledge_disclosed',
       methodologySummary:
         'Disclosed Degraded Title-Based Full Review using internal knowledge (0 / N live AWS BP pages read; 24 recalled capabilities; 9 findings: 0 Critical, 3 High, 4 Medium, 2 Low; Overall Maturity 2/5).',
-      sourceDocument: 'aws-well-architected-review-report.prev-20261128T100604Z.md',
+      sourceDocument: 'docs/well-architected/report.md',
       workloadStateLabel: 'Phase 2 Local Full-Stack (Pre-Remediation)',
       claims: [
         {
@@ -60,7 +60,7 @@ export const TRULENSE_SELF_AUDIT: TruLenseSelfAudit = {
           remediationEvidence: [],
           ledgerRows: [
             {
-              sourceFile: 'aws-well-architected-review-report.prev-20261128T100604Z.md',
+              sourceFile: 'docs/well-architected/report.md',
               bpId: 'OPS01',
               bpTitle: 'Observability & Telemetry (unverified)',
               ledgerStatus: 'Partially Implemented',
@@ -72,7 +72,7 @@ export const TRULENSE_SELF_AUDIT: TruLenseSelfAudit = {
                 'Add a zero-dependency structured JSON logger locally and add CloudWatch Alarms + AWS::Budgets::Budget to infra/template.yaml.',
             },
             {
-              sourceFile: 'aws-well-architected-review-report.prev-20261128T100604Z.md',
+              sourceFile: 'docs/well-architected/report.md',
               bpId: 'OPS08',
               bpTitle: 'Workload Metrics & Alerts (unverified)',
               ledgerStatus: 'Not Implemented',
@@ -82,7 +82,7 @@ export const TRULENSE_SELF_AUDIT: TruLenseSelfAudit = {
               recommendation: 'Add CloudWatch Error Alarms in infra/template.yaml before deployment.',
             },
             {
-              sourceFile: 'aws-well-architected-review-report.prev-20261128T100604Z.md',
+              sourceFile: 'docs/well-architected/report.md',
               bpId: 'SEC04',
               bpTitle: 'Detection & Audit Logging (unverified)',
               ledgerStatus: 'Not Implemented',
@@ -109,7 +109,7 @@ export const TRULENSE_SELF_AUDIT: TruLenseSelfAudit = {
           remediationEvidence: [],
           ledgerRows: [
             {
-              sourceFile: 'aws-well-architected-review-report.prev-20261128T100604Z.md',
+              sourceFile: 'docs/well-architected/report.md',
               bpId: 'SEC03',
               bpTitle: 'Permissions & Least Privilege (unverified)',
               ledgerStatus: 'Implemented',
@@ -120,7 +120,7 @@ export const TRULENSE_SELF_AUDIT: TruLenseSelfAudit = {
               recommendation: 'Maintain scoped IAM policies per Lambda.',
             },
             {
-              sourceFile: 'aws-well-architected-review-report.prev-20261128T100604Z.md',
+              sourceFile: 'docs/well-architected/report.md',
               bpId: 'SEC02',
               bpTitle: 'Identities & Authentication (unverified)',
               ledgerStatus: 'Partially Implemented',
@@ -147,7 +147,7 @@ export const TRULENSE_SELF_AUDIT: TruLenseSelfAudit = {
           remediationEvidence: [],
           ledgerRows: [
             {
-              sourceFile: 'aws-well-architected-review-report.prev-20261128T100604Z.md',
+              sourceFile: 'docs/well-architected/report.md',
               bpId: 'OPS02',
               bpTitle: 'Organization & CI Governance (unverified)',
               ledgerStatus: 'Implemented',
@@ -158,7 +158,7 @@ export const TRULENSE_SELF_AUDIT: TruLenseSelfAudit = {
               recommendation: 'Continue gating merges on CI checks.',
             },
             {
-              sourceFile: 'aws-well-architected-review-report.prev-20261128T100604Z.md',
+              sourceFile: 'docs/well-architected/report.md',
               bpId: 'OPS04',
               bpTitle: 'Deployment & IaC Readiness (unverified)',
               ledgerStatus: 'Partially Implemented',
@@ -170,7 +170,7 @@ export const TRULENSE_SELF_AUDIT: TruLenseSelfAudit = {
                 'Add YAML/CFN validation in CI and build thin Lambda adapters when entering Phase 3.',
             },
             {
-              sourceFile: 'aws-well-architected-review-report.prev-20261128T100604Z.md',
+              sourceFile: 'docs/well-architected/report.md',
               bpId: 'REL11',
               bpTitle: 'Testing & Fault Isolation (unverified)',
               ledgerStatus: 'Partially Implemented',
@@ -196,7 +196,7 @@ export const TRULENSE_SELF_AUDIT: TruLenseSelfAudit = {
           remediationEvidence: [],
           ledgerRows: [
             {
-              sourceFile: 'aws-well-architected-review-report.prev-20261128T100604Z.md',
+              sourceFile: 'docs/well-architected/report.md',
               bpId: 'REL04',
               bpTitle: 'Distributed Failure & Idempotency (unverified)',
               ledgerStatus: 'Partially Implemented',
@@ -207,7 +207,7 @@ export const TRULENSE_SELF_AUDIT: TruLenseSelfAudit = {
               recommendation: 'Add SHA-256 content-hash deduplication locally in EvidenceService.',
             },
             {
-              sourceFile: 'aws-well-architected-review-report.prev-20261128T100604Z.md',
+              sourceFile: 'docs/well-architected/report.md',
               bpId: 'COST02',
               bpTitle: 'Usage & AI Spend Controls (unverified)',
               ledgerStatus: 'Partially Implemented',
@@ -218,7 +218,7 @@ export const TRULENSE_SELF_AUDIT: TruLenseSelfAudit = {
               recommendation: 'Enforce input truncation and hash-based skip logic in server/.',
             },
             {
-              sourceFile: 'aws-well-architected-review-report.prev-20261128T100604Z.md',
+              sourceFile: 'docs/well-architected/report.md',
               bpId: 'SEC08',
               bpTitle: 'Data Protection & Privacy (unverified)',
               ledgerStatus: 'Partially Implemented',
@@ -244,7 +244,7 @@ export const TRULENSE_SELF_AUDIT: TruLenseSelfAudit = {
           remediationEvidence: [],
           ledgerRows: [
             {
-              sourceFile: 'aws-well-architected-review-report.prev-20261128T100604Z.md',
+              sourceFile: 'docs/well-architected/report.md',
               bpId: 'FND01-FND03',
               bpTitle: 'Cloud Foundations (unverified)',
               ledgerStatus: 'Cannot Determine',
@@ -254,7 +254,7 @@ export const TRULENSE_SELF_AUDIT: TruLenseSelfAudit = {
               recommendation: 'Assess org-level controls once AWS account/org access is in scope.',
             },
             {
-              sourceFile: 'aws-well-architected-review-report.prev-20261128T100604Z.md',
+              sourceFile: 'docs/well-architected/report.md',
               bpId: 'REL09',
               bpTitle: 'Backups & Persistence Durability (unverified)',
               ledgerStatus: 'Not Implemented',

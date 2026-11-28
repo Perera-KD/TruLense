@@ -69,7 +69,7 @@ Every `PutCommand` uses `ConditionExpression: attribute_not_exists(PK)`, so re-r
 - **Regional Availability Verification (2026-11-28 via AWS Documentation MCP):**
   - `models-region-compatibility.html` and `model-card-amazon-nova-micro.html` list `ap-southeast-1` (Singapore) under **Nova Micro (`amazon.nova-micro-v1:0`)** Regional Availability (128K context, 10K max output).
   - The Nova Micro model card explicitly documents `us.amazon.nova-micro-v1:0` and `eu.amazon.nova-micro-v1:0` Geo inference IDs (`Global`: Not supported), while Bedrock APAC cross-region documentation also references `apac.amazon.nova-micro-v1:0`.
-  - **Account-level verification blocker:** Actual account-level `ListInferenceProfiles` / `GetFoundationModel` access in `ap-southeast-1` cannot be verified without live AWS credentials. Both `BEDROCK_MODEL_ID` (default `amazon.nova-micro-v1:0`) and `BEDROCK_REGION` (default `ap-southeast-1`) are configurable via environment variables.
+  - **Account-level verification blocker:** Actual account-level `ListInferenceProfiles` / `GetFoundationModel` access in `ap-southeast-1` cannot be verified without live AWS credentials. Both `BEDROCK_MODEL_ID` (default `apac.amazon.nova-micro-v1:0`, APAC cross-region inference profile) and `BEDROCK_REGION` (default `ap-southeast-1`) are configurable via environment variables; inference-profile support and account access for `apac.amazon.nova-micro-v1:0` remain unverified until checked against the live AWS account (`aws bedrock list-inference-profiles --region ap-southeast-1`).
 - **Least-Privilege IAM & Guardrails:**
   - `infra/template.yaml` keeps `EnableBedrock: 'false'` by default (`AI_PROVIDER=mock`).
   - Only when `EnableBedrock=true` does `ReadCompaniesFunction` receive `bedrock:InvokeModel` scoped to `arn:aws:bedrock:ap-southeast-1::foundation-model/amazon.nova-micro-v1:0`, the account's `apac.amazon.nova-micro-v1:0` inference profile ARN, and APAC destination foundation-model ARNs (`ap-northeast-1`, `ap-northeast-2`, `ap-south-1`, `ap-southeast-2`). No wildcard `*` resources are granted.
@@ -146,10 +146,16 @@ aws lambda get-account-settings --region ap-southeast-1 --query "AccountLimit.{C
    ```powershell
    $env:TABLE_NAME="<TableName>"; $env:AWS_REGION="ap-southeast-1"; npm.cmd run seed:aws
    ```
-5. Create Cognito test/moderator users and add moderator(s) to `moderators` (`ModeratorsGroupName`):
+5. **Create Cognito moderator account(s) and add to `moderators` group:**
+   > **Important:** Creating `TruLenseModeratorsGroup` (`moderators`) in SAM does **not** automatically make the stack owner a moderator. Ordinary authenticated contributors receive `403 Forbidden` on moderation endpoints (`GET /api/v1/moderation/evidence` and `POST /api/v1/moderation/evidence/{companyId}/{evidenceId}/decision`).
+   - Required SAM output: `UserPoolId` (and `ModeratorsGroupName`, which is `moderators`).
+   - Required IAM permissions for the operator running AWS CLI: `cognito-idp:AdminAddUserToGroup` and `cognito-idp:AdminListGroupsForUser` on the User Pool ARN.
    ```powershell
-   aws cognito-idp admin-add-user-to-group --user-pool-id "<UserPoolId>" --username "<MODERATOR_EMAIL>" --group-name moderators --region ap-southeast-1
+   aws cognito-idp admin-add-user-to-group --user-pool-id "<UserPoolId>" --username "<USER>" --group-name moderators --region ap-southeast-1
+   # Verify group membership:
+   aws cognito-idp admin-list-groups-for-user --user-pool-id "<UserPoolId>" --username "<USER>" --region ap-southeast-1
    ```
+   - **Obtaining a moderator JWT for smoke testing:** Sign in as `<USER>` via the Amplify app's Cognito Hosted UI PKCE flow and copy `accessToken` from browser `sessionStorage.getItem('trulense.cognito.session')`, or use `aws cognito-idp initiate-auth` (if `ALLOW_USER_PASSWORD_AUTH` is temporarily used) to obtain an `AccessToken` containing `"cognito:groups": ["moderators"]`.
 6. Run live end-to-end smoke tests (not run until deployed):
    ```powershell
    $env:API_BASE_URL="<HttpApiUrl>"

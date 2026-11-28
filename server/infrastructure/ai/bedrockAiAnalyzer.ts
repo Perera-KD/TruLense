@@ -21,7 +21,7 @@ import {
   wrapUntrustedPageContentXml,
 } from '../../domain/aiAnalyzer.ts';
 
-export const DEFAULT_BEDROCK_MODEL_ID = 'amazon.nova-micro-v1:0';
+export const DEFAULT_BEDROCK_MODEL_ID = 'apac.amazon.nova-micro-v1:0';
 export const DEFAULT_BEDROCK_REGION = 'ap-southeast-1';
 export const DEFAULT_BEDROCK_TIMEOUT_MS = 8_000;
 export const DEFAULT_BEDROCK_MAX_ATTEMPTS = 2;

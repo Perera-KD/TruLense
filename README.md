@@ -53,7 +53,7 @@ Implemented in [`shared/domain/scoreCalculator.ts`](shared/domain/scoreCalculato
 
 - **Strict Score Separation:** AI never computes or modifies Promise Gap Scores. `validateAIAnalysisOutput` and `validateClaimExtractionOutput` reject any `score`, `gapScore`, or `alignmentScore` fields, filter hallucinated evidence IDs, and drop invented categories.
 - **Prompt-Injection Defense:** Untrusted evidence and pasted page text are PII-redacted (`redactPii`), XML-escaped, and wrapped in `<untrusted_evidence>` / `<untrusted_page_content>` delimiters.
-- **Provider Modes:** `MockAiAnalyzer` runs locally by default. `BedrockAiAnalyzer` (`@aws-sdk/client-bedrock-runtime` `ConverseCommand`, `amazon.nova-micro-v1:0`) activates **only** when `ENABLE_BEDROCK=true` and `AI_PROVIDER=bedrock`, and never silently falls back to mock on failure (`503 AI_UNAVAILABLE`).
+- **Provider Modes:** `MockAiAnalyzer` runs locally by default. `BedrockAiAnalyzer` (`@aws-sdk/client-bedrock-runtime` `ConverseCommand`, default `apac.amazon.nova-micro-v1:0` when enabled) activates **only** when `ENABLE_BEDROCK=true` and `AI_PROVIDER=bedrock`, and never silently falls back to mock on failure (`503 AI_UNAVAILABLE`).
 
 ---
 

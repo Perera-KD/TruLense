@@ -13,7 +13,7 @@ import { MODERATORS_GROUP } from '../auth/authMiddleware.ts';
 import { loadLambdaConfig } from '../config/envConfig.ts';
 import { ConsoleJsonLogger, type StructuredLogger } from '../logging/logger.ts';
 import { DynamoDBRepository } from '../persistence/dynamoDbRepository.ts';
-import { normalizeApiGatewayPath } from './normalizeApiGatewayPath.ts';
+import { decodeRouteParam, normalizeApiGatewayPath } from './normalizeApiGatewayPath.ts';
 import type { ApiGatewayHttpResultV2 } from './readHandler.ts';
 import type { ApiGatewayAuthorizedEventV2 } from './submitHandler.ts';
 
@@ -133,8 +133,8 @@ export function createModerationHandler(
 
         const payload = parsed as Record<string, unknown>;
         const updated = await evidenceService.moderateEvidence({
-          companyId: decodeURIComponent(decisionMatch[1]),
-          evidenceId: decodeURIComponent(decisionMatch[2]),
+          companyId: decodeRouteParam(decisionMatch[1], 'companyId'),
+          evidenceId: decodeRouteParam(decisionMatch[2], 'evidenceId'),
           action: payload.action,
           reason: payload.reason,
           moderatorSub: sub,

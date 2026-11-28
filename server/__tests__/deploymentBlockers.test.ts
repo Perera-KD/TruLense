@@ -15,6 +15,7 @@ import { createReadHandler } from '../infrastructure/aws/readHandler.ts';
 import { createSubmitHandler } from '../infrastructure/aws/submitHandler.ts';
 import { ConsoleJsonLogger } from '../infrastructure/logging/logger.ts';
 import { LocalJsonStore } from '../infrastructure/persistence/localJsonStore.ts';
+import { DEFAULT_BEDROCK_MODEL_ID } from '../infrastructure/ai/bedrockAiAnalyzer.ts';
 import { buildCspPolicy, buildCustomHttpYaml } from '../../scripts/generate-amplify-headers.mjs';
 
 describe('Deployment blocker fixes verification', () => {
@@ -175,5 +176,50 @@ describe('Deployment blocker fixes verification', () => {
     expect(readCap + submitCap + modCap).toBeLessThanOrEqual(budget);
     expect(template).toContain('EnableReservedConcurrency:');
     expect(template).toContain('UseReservedConcurrency: !Equals [!Ref EnableReservedConcurrency, \'true\']');
+    expect(DEFAULT_BEDROCK_MODEL_ID).toBe('apac.amazon.nova-micro-v1:0');
+    expect(template).toContain('Default: apac.amazon.nova-micro-v1:0');
+  });
+
+  it('returns HTTP 400 for malformed percent-encoded route parameters across read and moderation handlers', async () => {
+    const store = new LocalJsonStore(null);
+    const readHandler = createReadHandler(new CompanyService(store, store), silentLogger);
+    const modHandler = createModerationHandler(new EvidenceService(store, store), silentLogger);
+
+    for (const path of [
+      '/api/v1/companies/%E0%A4%A',
+      '/v1/api/v1/companies/%E0%A4%A/evidence',
+      '/v1/api/v1/companies/%E0%A4%A/score',
+      '/v1/api/v1/companies/%E0%A4%A/analysis',
+    ]) {
+      const res = await readHandler({
+        rawPath: path,
+        requestContext: { stage: 'v1', http: { method: 'GET' } },
+      });
+      expect(res.statusCode).toBe(400);
+    }
+
+    const modMalformed = await modHandler({
+      rawPath: '/v1/api/v1/moderation/evidence/%E0%A4%A/ev-1/decision',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ action: 'approve' }),
+      requestContext: {
+        stage: 'v1',
+        http: { method: 'POST' },
+        authorizer: { jwt: { claims: { sub: 'mod-1', 'cognito:groups': '[moderators]' } } },
+      },
+    });
+    expect(modMalformed.statusCode).toBe(400);
+
+    const modMalformedEvId = await modHandler({
+      rawPath: '/v1/api/v1/moderation/evidence/comp-cloudpulse/%ZZ/decision',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ action: 'approve' }),
+      requestContext: {
+        stage: 'v1',
+        http: { method: 'POST' },
+        authorizer: { jwt: { claims: { sub: 'mod-1', 'cognito:groups': '[moderators]' } } },
+      },
+    });
+    expect(modMalformedEvId.statusCode).toBe(400);
   });
 });

@@ -75,7 +75,7 @@ describe('BedrockAiAnalyzer & Claim Extraction', () => {
     );
 
     const analyzer = new BedrockAiAnalyzer({
-      modelId: 'amazon.nova-micro-v1:0',
+      modelId: 'apac.amazon.nova-micro-v1:0',
       region: 'ap-southeast-1',
       maxInputChars: 500,
       maxOutputTokens: 600,
@@ -151,7 +151,7 @@ describe('BedrockAiAnalyzer & Claim Extraction', () => {
 
     expect(send).toHaveBeenCalledTimes(1);
     const commandInput = send.mock.calls[0][0].input;
-    expect(commandInput.modelId).toBe('amazon.nova-micro-v1:0');
+    expect(commandInput.modelId).toBe('apac.amazon.nova-micro-v1:0');
     expect(commandInput.inferenceConfig?.maxTokens).toBe(600);
     const sentUserPrompt = commandInput.messages?.[0].content?.[0].text ?? '';
     expect(sentUserPrompt).not.toContain('Pending report must be excluded');

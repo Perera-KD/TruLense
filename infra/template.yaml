@@ -60,7 +60,7 @@ Parameters:
     Description: Reserved concurrency cap for ModerateEvidenceFunction when EnableReservedConcurrency=true.
   BedrockModelId:
     Type: String
-    Default: amazon.nova-micro-v1:0
+    Default: apac.amazon.nova-micro-v1:0
   EnableBedrock:
     Type: String
     Default: 'false'

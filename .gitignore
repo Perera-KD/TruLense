@@ -16,6 +16,7 @@ dist-ssr
 *.local
 .local-data
 .wa-review-scratch-*
+aws-well-architected-review-report.prev-*.md
 tmp/
 
 # Environment & Secrets

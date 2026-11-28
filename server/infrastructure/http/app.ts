@@ -15,6 +15,7 @@ import {
   requireModeratorAuth,
 } from '../auth/authMiddleware.ts';
 import type { CognitoJwtVerifier } from '../auth/cognitoJwtVerifier.ts';
+import { decodeRouteParam } from '../aws/normalizeApiGatewayPath.ts';
 import { ConsoleJsonLogger, type StructuredLogger } from '../logging/logger.ts';
 
 const MAX_BODY_BYTES = 16 * 1024; // 16 KB cap
@@ -148,7 +149,7 @@ export function createApp(deps: AppDependencies) {
 
       const companyEvidenceMatch = pathname.match(/^\/api\/v1\/companies\/([^/]+)\/evidence$/);
       if (method === 'GET' && companyEvidenceMatch) {
-        const companyId = decodeURIComponent(companyEvidenceMatch[1]);
+        const companyId = decodeRouteParam(companyEvidenceMatch[1], 'companyId');
         const evidence = await deps.companyService.getCompanyEvidence(companyId);
         sendJson(res, 200, { data: evidence, count: evidence.length });
         return;
@@ -156,7 +157,7 @@ export function createApp(deps: AppDependencies) {
 
       const companyScoreMatch = pathname.match(/^\/api\/v1\/companies\/([^/]+)\/score$/);
       if (method === 'GET' && companyScoreMatch) {
-        const companyId = decodeURIComponent(companyScoreMatch[1]);
+        const companyId = decodeRouteParam(companyScoreMatch[1], 'companyId');
         const score = await deps.companyService.getCompanyScore(companyId);
         sendJson(res, 200, { data: score });
         return;
@@ -164,7 +165,7 @@ export function createApp(deps: AppDependencies) {
 
       const companyAnalysisMatch = pathname.match(/^\/api\/v1\/companies\/([^/]+)\/analysis$/);
       if (method === 'GET' && companyAnalysisMatch) {
-        const companyId = decodeURIComponent(companyAnalysisMatch[1]);
+        const companyId = decodeRouteParam(companyAnalysisMatch[1], 'companyId');
         const analysis = await deps.companyService.getCompanyAnalysis(companyId);
         sendJson(res, 200, { data: analysis });
         return;
@@ -179,7 +180,7 @@ export function createApp(deps: AppDependencies) {
           jwtVerifier: deps.jwtVerifier,
           nodeEnv,
         });
-        const companyId = decodeURIComponent(companyExtractClaimsMatch[1]);
+        const companyId = decodeRouteParam(companyExtractClaimsMatch[1], 'companyId');
         const body = await readJsonBody(req);
         const result = await deps.companyService.extractCompanyClaims(companyId, {
           pageContent: body.pageContent,
@@ -191,7 +192,7 @@ export function createApp(deps: AppDependencies) {
 
       const companyProfileMatch = pathname.match(/^\/api\/v1\/companies\/([^/]+)$/);
       if (method === 'GET' && companyProfileMatch) {
-        const companyId = decodeURIComponent(companyProfileMatch[1]);
+        const companyId = decodeRouteParam(companyProfileMatch[1], 'companyId');
         const company = await deps.companyService.getCompanyProfile(companyId);
         sendJson(res, 200, { data: company });
         return;
@@ -235,8 +236,8 @@ export function createApp(deps: AppDependencies) {
           jwtVerifier: deps.jwtVerifier,
           nodeEnv,
         });
-        const companyId = decodeURIComponent(moderationDecisionMatch[1]);
-        const evidenceId = decodeURIComponent(moderationDecisionMatch[2]);
+        const companyId = decodeRouteParam(moderationDecisionMatch[1], 'companyId');
+        const evidenceId = decodeRouteParam(moderationDecisionMatch[2], 'evidenceId');
         const body = await readJsonBody(req);
         const updated = await deps.evidenceService.moderateEvidence({
           companyId,

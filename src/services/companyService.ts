@@ -71,9 +71,13 @@ function mapDemoInsightsToEvidence(company: DemoCompany): EvidenceRecord[] {
   }));
 }
 
-async function fetchJsonWithTimeout<T>(url: string, init?: RequestInit): Promise<T> {
+async function fetchJsonWithTimeout<T>(
+  url: string,
+  init?: RequestInit,
+  timeoutMs = 4000,
+): Promise<T> {
   const controller = new AbortController();
-  const timeout = window.setTimeout(() => controller.abort(), 4000);
+  const timeout = window.setTimeout(() => controller.abort(), timeoutMs);
   try {
     const response = await fetch(url, { ...init, signal: controller.signal });
     let body: { data?: T; error?: { code?: string; message?: string } } = {};
@@ -256,6 +260,7 @@ export async function extractClaimsFromPageContent(
         sourceLabel: input.sourceLabel,
       }),
     },
+    15000,
   );
 }
 

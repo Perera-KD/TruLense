@@ -1,3 +1,5 @@
+import { ValidationError } from '../../domain/errors.ts';
+
 export interface ApiGatewayPathEvent {
   rawPath?: string;
   requestContext?: {
@@ -50,4 +52,19 @@ export function normalizeApiGatewayPath(
 ): string {
   const candidate = event.rawPath ?? event.requestContext?.http?.path ?? defaultPath;
   return stripApiGatewayStagePrefix(candidate, event.requestContext?.stage);
+}
+
+/**
+ * Safely decodes a URL route parameter, throwing a client-facing ValidationError (HTTP 400)
+ * on malformed percent-encoding while preserving genuine non-URIError failures as HTTP 500.
+ */
+export function decodeRouteParam(rawValue: string, paramName = 'route parameter'): string {
+  try {
+    return decodeURIComponent(rawValue);
+  } catch (error) {
+    if (error instanceof URIError) {
+      throw new ValidationError(`Malformed URL encoding in ${paramName}.`);
+    }
+    throw error;
+  }
 }

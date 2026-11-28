@@ -12,7 +12,7 @@ import { createAiAnalyzerFromEnv } from '../ai/createAiAnalyzer.ts';
 import { loadLambdaConfig } from '../config/envConfig.ts';
 import { ConsoleJsonLogger, type StructuredLogger } from '../logging/logger.ts';
 import { DynamoDBRepository } from '../persistence/dynamoDbRepository.ts';
-import { normalizeApiGatewayPath } from './normalizeApiGatewayPath.ts';
+import { decodeRouteParam, normalizeApiGatewayPath } from './normalizeApiGatewayPath.ts';
 
 export interface ApiGatewayHttpEventV2 {
   rawPath?: string;
@@ -80,7 +80,7 @@ export function createReadHandler(
 
       const evidenceMatch = rawPath.match(/^\/api\/v1\/companies\/([^/]+)\/evidence$/);
       if (method === 'GET' && evidenceMatch) {
-        const companyId = decodeURIComponent(evidenceMatch[1]);
+        const companyId = decodeRouteParam(evidenceMatch[1], 'companyId');
         const data = await companyService.getCompanyEvidence(companyId);
         return {
           statusCode: 200,
@@ -91,7 +91,7 @@ export function createReadHandler(
 
       const scoreMatch = rawPath.match(/^\/api\/v1\/companies\/([^/]+)\/score$/);
       if (method === 'GET' && scoreMatch) {
-        const companyId = decodeURIComponent(scoreMatch[1]);
+        const companyId = decodeRouteParam(scoreMatch[1], 'companyId');
         const data = await companyService.getCompanyScore(companyId);
         return {
           statusCode: 200,
@@ -102,7 +102,7 @@ export function createReadHandler(
 
       const analysisMatch = rawPath.match(/^\/api\/v1\/companies\/([^/]+)\/analysis$/);
       if (method === 'GET' && analysisMatch) {
-        const companyId = decodeURIComponent(analysisMatch[1]);
+        const companyId = decodeRouteParam(analysisMatch[1], 'companyId');
         const data = await companyService.getCompanyAnalysis(companyId);
         return {
           statusCode: 200,
@@ -143,7 +143,7 @@ export function createReadHandler(
           throw new ValidationError('Request body must be a JSON object.');
         }
         const payload = parsed as Record<string, unknown>;
-        const companyId = decodeURIComponent(extractClaimsMatch[1]);
+        const companyId = decodeRouteParam(extractClaimsMatch[1], 'companyId');
         const data = await companyService.extractCompanyClaims(companyId, {
           pageContent: payload.pageContent,
           sourceLabel: payload.sourceLabel,
@@ -157,7 +157,7 @@ export function createReadHandler(
 
       const profileMatch = rawPath.match(/^\/api\/v1\/companies\/([^/]+)$/);
       if (method === 'GET' && profileMatch) {
-        const companyId = decodeURIComponent(profileMatch[1]);
+        const companyId = decodeRouteParam(profileMatch[1], 'companyId');
         const data = await companyService.getCompanyProfile(companyId);
         return {
           statusCode: 200,
