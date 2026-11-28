@@ -9,9 +9,9 @@
 
 ## 1. Executive Summary
 
-**Verdict: Ready for controlled `dev` deployment after resolving the Cognito Hosted UI OAuth blocker and providing required owner parameters.**
+**Verdict: IaC configuration and Cognito Hosted UI OAuth2 PKCE blocker are resolved in `infra/template.yaml`; ready for controlled `dev` deployment once the project owner supplies environment-specific parameters (`BudgetAlertEmail`, Amplify origin/callback URLs).**
 
-TruLense's application code, modular 4-layer architecture, verified-only deterministic scoring, moderation workflow, Bedrock integration (`EnableBedrock=false` by default), and `cfn-guard` / `cfn-lint` / `sam validate --lint` CI checks are implemented and tested locally and in CI. However, **first live deployment requires** adding Cognito Hosted UI OAuth2 PKCE configuration (`AWS::Cognito::UserPoolDomain`, `AllowedOAuthFlows`, `CallbackURLs`) to `infra/template.yaml` and supplying environment-specific parameters (`CorsAllowedOrigin`, `BudgetAlertEmail`).
+TruLense's application code, modular 4-layer architecture, verified-only deterministic scoring, moderation workflow, Bedrock integration (`EnableBedrock=false` by default), Cognito Hosted UI OAuth2 PKCE SAM configuration (`TruLenseUserPoolDomain`, `code` flow, parameterized `CallbackURLs` / `LogoutURLs`), `ReadCompaniesFunction` concurrency cap, optional SNS alarm notifications, `prod` `https://` + `BudgetAlertEmail` CloudFormation `Rules`, and `cfn-guard` / `cfn-lint` / `sam validate --lint` CI checks are implemented and tested locally and in CI.
 
 ---
 
@@ -32,27 +32,27 @@ TruLense's application code, modular 4-layer architecture, verified-only determi
 
 ## 3. Security & Readiness Findings
 
-| Severity | Finding | Location | Impact & Remediation |
+| Severity | Finding | Location | Status & Resolution |
 | :--- | :--- | :--- | :--- |
-| **High** | **Cognito Hosted UI OAuth2 PKCE settings missing in SAM** | `infra/template.yaml:103-112` | `TruLenseUserPoolClient` omits `UserPoolDomain`, `AllowedOAuthFlows: [code]`, `AllowedOAuthScopes`, and `CallbackURLs` required by `src/services/authService.ts`. **Fix before live auth:** Add `AWS::Cognito::UserPoolDomain` and OAuth PKCE client properties parameterized for `dev`/`prod` callback URLs. |
-| **Medium** | **CloudWatch Error Alarms have no `AlarmActions` (SNS)** | `infra/template.yaml:358-408` | `ReadErrorsAlarm`, `SubmitErrorsAlarm`, and `ModerationErrorsAlarm` trigger in CloudWatch but do not notify operators. **Fix:** Add an optional `AWS::SNS::Topic` subscription when `BudgetAlertEmail` is provided. |
-| **Medium** | **`ReadCompaniesFunction` has no `ReservedConcurrentExecutions` cap** | `infra/template.yaml:170-238` | `SubmitEvidenceFunction` and `ModerateEvidenceFunction` cap concurrency at `2`, whereas `ReadCompaniesFunction` (which handles `POST /extract-claims` when `EnableBedrock=true`) has no cap. **Fix:** Set `ReservedConcurrentExecutions` (e.g., `5–10`) before enabling Bedrock in prod. |
-| **Medium** | **`CorsAllowedOrigin` defaults to `http://localhost:5173`** | `infra/template.yaml:14-15` | Safe for local dev, but `prod` deployments must override `CorsAllowedOrigin` to the Amplify `https://` origin. |
-| **Medium** | **`BudgetAlertEmail` defaults to empty string** | `infra/template.yaml:27-29,410-445` | `TruLenseMonthlyBudget` is skipped unless `BudgetAlertEmail` is supplied at deploy time. Always pass `BudgetAlertEmail` on first deploy. |
-| **Low** | **In-memory AI SHA-256 cache resets on Lambda cold start** | `server/infrastructure/ai/bedrockAiAnalyzer.ts` | Bounded to 100 entries per container; cold starts re-invoke Bedrock on repeat inputs until DynamoDB AI caching is added. |
+| **High** | **Cognito Hosted UI OAuth2 PKCE settings missing in SAM** | `infra/template.yaml` | **Resolved:** Added `TruLenseUserPoolDomain` (`CognitoDomainPrefix` or `trulense-${EnvironmentName}-${AWS::AccountId}`), `AllowedOAuthFlowsUserPoolClient: true`, `AllowedOAuthFlows: [code]`, `AllowedOAuthScopes: [openid, email, profile]`, `SupportedIdentityProviders: [COGNITO]`, `CallbackURLs`, `LogoutURLs`, `GenerateSecret: false`, `PreventUserExistenceErrors: ENABLED`, token validity units, and `CognitoHostedUiDomain` output. |
+| **Medium** | **CloudWatch Error Alarms have no `AlarmActions` (SNS)** | `infra/template.yaml` | **Resolved (optional SNS):** Added `AlarmNotificationEmail`, conditional `TruLenseAlarmTopic`, scoped `TruLenseAlarmTopicPolicy` (`cloudwatch.amazonaws.com` `sns:Publish`), email `AWS::SNS::Subscription`, and conditional `AlarmActions` on all three error alarms (no paid SMS or unused SNS resources when omitted). |
+| **Medium** | **`ReadCompaniesFunction` has no `ReservedConcurrentExecutions` cap** | `infra/template.yaml` | **Resolved:** Added `ReadReservedConcurrentExecutions` parameter (default `10`, range `1–100`) wired to `ReadCompaniesFunction.ReservedConcurrentExecutions`. |
+| **Medium** | **`CorsAllowedOrigin` defaults to `http://localhost:5173`** | `infra/template.yaml` | **Resolved:** `AllowedPattern` restricts origins to `https://...` or `http://localhost:5173|3000|4173`, and CloudFormation `Rules` (`ProdSecurityRequirements`) block `localhost` for `CorsAllowedOrigin`, `CognitoCallbackUrl`, and `CognitoLogoutUrl` in `prod`. |
+| **Medium** | **`BudgetAlertEmail` defaults to empty string** | `infra/template.yaml` | **Resolved:** `dev` validation can omit `BudgetAlertEmail` (`TruLenseMonthlyBudget` is skipped when empty), while `ProdSecurityRequirements` requires a non-empty `BudgetAlertEmail` for `prod` deployments. |
+| **Low** | **In-memory AI SHA-256 cache resets on Lambda cold start** | `server/infrastructure/ai/bedrockAiAnalyzer.ts` | **Accepted for MVP:** Bounded to 100 entries per container; cold starts re-invoke Bedrock on repeat inputs until DynamoDB AI caching is added. |
 
 ---
 
 ## 4. Deployment Blockers & Required Owner Configuration
 
-### Blockers Before Live Cognito Auth Works End-to-End
-1. Add `AWS::Cognito::UserPoolDomain` and OAuth2 `code` flow + `CallbackURLs` / `LogoutURLs` to `TruLenseUserPoolClient` in `infra/template.yaml`.
+### Code/IaC Blockers
+- **None remaining in repository.** (Amplify URL -> Cognito callback URL requires a two-step deploy or parameter update once Amplify assigns its `https://<app-id>.amplifyapp.com` URL.)
 
 ### Configuration Required From Project Owner
 - **Confirm remaining AWS credits** in AWS Billing Console (estimated ~\$80 USD; planning target <\$50 spend, ~\$30 reserve).
-- **Provide `BudgetAlertEmail`** for `TruLenseMonthlyBudget` (`50%` / `80%` actual, `100%` forecasted of `\$50/mo`).
-- **Provide Amplify / production `CorsAllowedOrigin`** (`https://<app-id>.amplifyapp.com`).
-- **Set frontend Vite env vars** in Amplify Hosting: `VITE_DATA_MODE=api`, `VITE_API_BASE_URL` (from `HttpApiUrl` output), `VITE_COGNITO_DOMAIN`, `VITE_COGNITO_CLIENT_ID`, `VITE_COGNITO_REDIRECT_URI`.
+- **Provide `BudgetAlertEmail`** (and optional `AlarmNotificationEmail`) for `TruLenseMonthlyBudget` (`50%` / `80%` actual, `100%` forecasted of `\$50/mo`) and CloudWatch Error Alarm SNS emails.
+- **Provide Amplify / production `CorsAllowedOrigin`**, `CognitoCallbackUrl`, and `CognitoLogoutUrl` (`https://<app-id>.amplifyapp.com`; required in `prod` by SAM `Rules`).
+- **Set frontend Vite env vars** in Amplify Hosting: `VITE_DATA_MODE=api`, `VITE_API_BASE_URL` (from `HttpApiUrl` output), `VITE_COGNITO_DOMAIN` (from `CognitoHostedUiDomain` output, without `https://`), `VITE_COGNITO_CLIENT_ID`, `VITE_COGNITO_REDIRECT_URI`.
 - **Create moderator user(s)** in Cognito and add them to `TruLenseModeratorsGroup` (`moderators`).
 
 ---

@@ -193,6 +193,31 @@ describe('Lambda adapters & SAM template readiness', () => {
     expect(submitBlock).toContain('Resource: !GetAtt TruLenseCoreTable.Arn');
     expect(submitBlock).not.toContain('dynamodb:DeleteItem');
     expect(submitBlock).not.toContain('dynamodb:Scan');
+
+    // Verify Cognito Hosted UI OAuth2 PKCE configuration matches authService.ts
+    const authServiceSrc = readFileSync(
+      resolve(process.cwd(), 'src/services/authService.ts'),
+      'utf8',
+    );
+    expect(authServiceSrc).toContain("response_type: 'code'");
+    expect(authServiceSrc).toContain("scope: 'openid email'");
+    expect(template).toContain('Type: AWS::Cognito::UserPoolDomain');
+    expect(template).toContain('GenerateSecret: false');
+    expect(template).toContain('AllowedOAuthFlowsUserPoolClient: true');
+    expect(template).toContain('AllowedOAuthFlows:\n        - code');
+    expect(template).toContain('AllowedOAuthScopes:\n        - openid\n        - email');
+    expect(template).toContain('SupportedIdentityProviders:\n        - COGNITO');
+    expect(template).toContain('CallbackURLs:\n        - !Ref CognitoCallbackUrl');
+    expect(template).toContain('LogoutURLs:\n        - !Ref CognitoLogoutUrl');
+    expect(template).toContain('CognitoHostedUiDomain:');
+
+    // Verify ReadCompaniesFunction concurrency cap, conditional SNS alarms, and prod SAM Rules
+    expect(readBlock).toContain('ReservedConcurrentExecutions: !Ref ReadReservedConcurrentExecutions');
+    expect(template).toContain('TruLenseAlarmTopic:');
+    expect(template).toContain('Condition: HasAlarmEmail');
+    expect(template).toContain('AlarmActions: !If');
+    expect(template).toContain('ProdSecurityRequirements:');
+    expect(template).toContain('BudgetAlertEmail must be provided when EnvironmentName is prod.');
   });
 
   it('bundles both Lambda handlers with esbuild and executes the compiled CJS artifacts', async () => {

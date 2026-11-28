@@ -13,6 +13,29 @@ Parameters:
   CorsAllowedOrigin:
     Type: String
     Default: http://localhost:5173
+    AllowedPattern: '^(https://[a-zA-Z0-9.-]+(:[0-9]{1,5})?|http://localhost:(5173|3000|4173))$'
+    ConstraintDescription: Must be a valid https:// origin (or http://localhost:5173|3000|4173 in dev) without a trailing slash.
+  CognitoDomainPrefix:
+    Type: String
+    Default: ''
+    AllowedPattern: '^$|^[a-z0-9](?:[a-z0-9-]{1,61}[a-z0-9])?$'
+    ConstraintDescription: Leave empty to auto-generate trulense-<env>-<accountId>, or provide a globally unique lowercase alphanumeric/hyphen prefix (3-63 chars).
+  CognitoCallbackUrl:
+    Type: String
+    Default: http://localhost:5173
+    AllowedPattern: '^(https://[a-zA-Z0-9.-]+(:[0-9]{1,5})?(/[^\s]*)?|http://localhost:(5173|3000|4173)(/[^\s]*)?)$'
+    ConstraintDescription: Must be a valid https:// callback URL (or http://localhost:5173|3000|4173 in dev).
+  CognitoLogoutUrl:
+    Type: String
+    Default: http://localhost:5173
+    AllowedPattern: '^(https://[a-zA-Z0-9.-]+(:[0-9]{1,5})?(/[^\s]*)?|http://localhost:(5173|3000|4173)(/[^\s]*)?)$'
+    ConstraintDescription: Must be a valid https:// logout URL (or http://localhost:5173|3000|4173 in dev).
+  ReadReservedConcurrentExecutions:
+    Type: Number
+    Default: 10
+    MinValue: 1
+    MaxValue: 100
+    Description: Reserved concurrency cap for ReadCompaniesFunction (prevents runaway Bedrock/read scaling).
   BedrockModelId:
     Type: String
     Default: amazon.nova-micro-v1:0
@@ -33,11 +56,30 @@ Parameters:
   BudgetAlertEmail:
     Type: String
     Default: ''
-    Description: Optional email for AWS Budgets alerts (alerts only, not hard spending caps).
+    Description: Optional email for AWS Budgets alerts in dev; required in prod (alerts only, not hard spending caps).
+  AlarmNotificationEmail:
+    Type: String
+    Default: ''
+    Description: Optional email for CloudWatch Error Alarm SNS notifications (leave empty to skip creating SNS topic/subscription).
+
+Rules:
+  ProdSecurityRequirements:
+    RuleCondition: !Equals [!Ref EnvironmentName, prod]
+    Assertions:
+      - Assert: !Not [!Equals [!Ref BudgetAlertEmail, '']]
+        AssertDescription: BudgetAlertEmail must be provided when EnvironmentName is prod.
+      - Assert: !Not [!Contains [['http://localhost:5173', 'http://localhost:3000', 'http://localhost:4173'], !Ref CorsAllowedOrigin]]
+        AssertDescription: CorsAllowedOrigin must be an https:// origin (not localhost) when EnvironmentName is prod.
+      - Assert: !Not [!Contains [['http://localhost:5173', 'http://localhost:3000', 'http://localhost:4173'], !Ref CognitoCallbackUrl]]
+        AssertDescription: CognitoCallbackUrl must be an https:// URL (not localhost) when EnvironmentName is prod.
+      - Assert: !Not [!Contains [['http://localhost:5173', 'http://localhost:3000', 'http://localhost:4173'], !Ref CognitoLogoutUrl]]
+        AssertDescription: CognitoLogoutUrl must be an https:// URL (not localhost) when EnvironmentName is prod.
 
 Conditions:
   IsProd: !Equals [!Ref EnvironmentName, prod]
   HasBudgetEmail: !Not [!Equals [!Ref BudgetAlertEmail, '']]
+  HasAlarmEmail: !Not [!Equals [!Ref AlarmNotificationEmail, '']]
+  HasCustomCognitoDomain: !Not [!Equals [!Ref CognitoDomainPrefix, '']]
   IsBedrockEnabled: !Equals [!Ref EnableBedrock, 'true']
 
 Globals:
@@ -115,6 +157,15 @@ Resources:
         Project: trulense
         Environment: !Ref EnvironmentName
 
+  TruLenseUserPoolDomain:
+    Type: AWS::Cognito::UserPoolDomain
+    Properties:
+      Domain: !If
+        - HasCustomCognitoDomain
+        - !Ref CognitoDomainPrefix
+        - !Sub trulense-${EnvironmentName}-${AWS::AccountId}
+      UserPoolId: !Ref TruLenseUserPool
+
   TruLenseUserPoolClient:
     Type: AWS::Cognito::UserPoolClient
     Properties:
@@ -124,6 +175,27 @@ Resources:
       ExplicitAuthFlows:
         - ALLOW_USER_SRP_AUTH
         - ALLOW_REFRESH_TOKEN_AUTH
+      AllowedOAuthFlowsUserPoolClient: true
+      AllowedOAuthFlows:
+        - code
+      AllowedOAuthScopes:
+        - openid
+        - email
+        - profile
+      SupportedIdentityProviders:
+        - COGNITO
+      CallbackURLs:
+        - !Ref CognitoCallbackUrl
+      LogoutURLs:
+        - !Ref CognitoLogoutUrl
+      PreventUserExistenceErrors: ENABLED
+      AccessTokenValidity: 60
+      IdTokenValidity: 60
+      RefreshTokenValidity: 30
+      TokenValidityUnits:
+        AccessToken: minutes
+        IdToken: minutes
+        RefreshToken: days
 
   TruLenseModeratorsGroup:
     Type: AWS::Cognito::UserPoolGroup
@@ -169,6 +241,7 @@ Resources:
       FunctionName: !Sub trulense-read-companies-${EnvironmentName}
       CodeUri: ../
       Handler: server/infrastructure/aws/readHandler.handler
+      ReservedConcurrentExecutions: !Ref ReadReservedConcurrentExecutions
       Environment:
         Variables:
           ENABLE_BEDROCK: !Ref EnableBedrock
@@ -355,6 +428,45 @@ Resources:
       RetentionInDays: 7
 
   # 6. CloudWatch Alarms (Standard resolution; ~$0.10/alarm/mo after Free Tier)
+  # Optional SNS notification topic created only when AlarmNotificationEmail is provided.
+  TruLenseAlarmTopic:
+    Type: AWS::SNS::Topic
+    Condition: HasAlarmEmail
+    Properties:
+      TopicName: !Sub trulense-alarms-${EnvironmentName}
+      Tags:
+        - Key: Project
+          Value: trulense
+        - Key: Environment
+          Value: !Ref EnvironmentName
+
+  TruLenseAlarmTopicPolicy:
+    Type: AWS::SNS::TopicPolicy
+    Condition: HasAlarmEmail
+    Properties:
+      Topics:
+        - !Ref TruLenseAlarmTopic
+      PolicyDocument:
+        Version: '2012-10-17'
+        Statement:
+          - Sid: AllowCloudWatchAlarmsPublish
+            Effect: Allow
+            Principal:
+              Service: cloudwatch.amazonaws.com
+            Action: sns:Publish
+            Resource: !Ref TruLenseAlarmTopic
+            Condition:
+              ArnLike:
+                aws:SourceArn: !Sub arn:aws:cloudwatch:${AWS::Region}:${AWS::AccountId}:alarm:trulense-*
+
+  TruLenseAlarmEmailSubscription:
+    Type: AWS::SNS::Subscription
+    Condition: HasAlarmEmail
+    Properties:
+      TopicArn: !Ref TruLenseAlarmTopic
+      Protocol: email
+      Endpoint: !Ref AlarmNotificationEmail
+
   ReadErrorsAlarm:
     Type: AWS::CloudWatch::Alarm
     Properties:
@@ -371,6 +483,10 @@ Resources:
       Threshold: 1
       ComparisonOperator: GreaterThanOrEqualToThreshold
       TreatMissingData: notBreaching
+      AlarmActions: !If
+        - HasAlarmEmail
+        - - !Ref TruLenseAlarmTopic
+        - !Ref AWS::NoValue
 
   SubmitErrorsAlarm:
     Type: AWS::CloudWatch::Alarm
@@ -388,6 +504,10 @@ Resources:
       Threshold: 1
       ComparisonOperator: GreaterThanOrEqualToThreshold
       TreatMissingData: notBreaching
+      AlarmActions: !If
+        - HasAlarmEmail
+        - - !Ref TruLenseAlarmTopic
+        - !Ref AWS::NoValue
 
   ModerationErrorsAlarm:
     Type: AWS::CloudWatch::Alarm
@@ -405,6 +525,10 @@ Resources:
       Threshold: 1
       ComparisonOperator: GreaterThanOrEqualToThreshold
       TreatMissingData: notBreaching
+      AlarmActions: !If
+        - HasAlarmEmail
+        - - !Ref TruLenseAlarmTopic
+        - !Ref AWS::NoValue
 
   # 7. AWS Budgets Alert ($50 planned max — alerts only, NOT a hard billing cap)
   TruLenseMonthlyBudget:
@@ -454,6 +578,9 @@ Outputs:
   UserPoolClientId:
     Description: Cognito App Client ID
     Value: !Ref TruLenseUserPoolClient
+  CognitoHostedUiDomain:
+    Description: Cognito Hosted UI domain for VITE_COGNITO_DOMAIN (without https://)
+    Value: !Sub ${TruLenseUserPoolDomain}.auth.${AWS::Region}.amazoncognito.com
   TableName:
     Description: DynamoDB Core Table Name
     Value: !Ref TruLenseCoreTable

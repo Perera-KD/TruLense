@@ -4,13 +4,14 @@
 
 ## 1. Implemented vs. Planned AWS Integration
 
-| Component | Current Status (Phase 3A) | Planned for Deployment / Phase 4 |
+| Component | Current Status (Pre-Deploy Ready) | Planned for Deployment |
 | :--- | :--- | :--- |
-| **Cognito RS256 JWT Verification** | **Implemented** (`CognitoJwtVerifier` using `node:crypto` + JWKS caching/rotation) | Wire `CognitoUserPool` outputs to `COGNITO_ISSUER` & `COGNITO_CLIENT_ID` |
-| **Lambda Handler Entry Points** | **Implemented** (`readHandler.ts`, `submitHandler.ts` wired to `DynamoDBRepository` + `esbuild` bundling) | Deploy via `sam build && sam deploy` after explicit approval |
+| **Cognito RS256 JWT Verification & Hosted UI PKCE** | **Implemented** (`CognitoJwtVerifier` + `TruLenseUserPoolDomain` + OAuth2 `code` flow in `infra/template.yaml`) | Wire `CognitoHostedUiDomain` & `UserPoolClientId` outputs to Amplify `VITE_COGNITO_*` env vars |
+| **Lambda Handler Entry Points** | **Implemented** (`readHandler.ts`, `submitHandler.ts`, `moderationHandler.ts` + `ReservedConcurrentExecutions`) | Deploy via `sam build && sam deploy` after explicit approval |
 | **Database Persistence** | **Implemented** (`DynamoDBRepository` with AWS SDK v3, single-table PK/SK + GSI1 + `TransactWriteCommand` dedup; `LocalJsonStore` preserved for local dev) | Seed initial `DEMO_COMPANIES` items into `TruLenseCoreTable` after stack creation |
+| **Alarms & Budget Guardrails** | **Implemented** (`ReadErrorsAlarm`, `SubmitErrorsAlarm`, `ModerationErrorsAlarm` with optional `AlarmNotificationEmail` SNS email + `TruLenseMonthlyBudget`) | Provide `BudgetAlertEmail` (required in `prod`) and optional `AlarmNotificationEmail` at deploy time |
 | **AI Analysis** | `MockAiAnalyzer` (local) & `BedrockAiAnalyzer` (`ConverseCommand`, disabled by default) | Enable via `EnableBedrock=true` + `AI_PROVIDER=bedrock` after verifying model access in `ap-southeast-1` |
-| **Frontend Hosting & Headers** | **Prepared** (`amplify.yml` with CSP, HSTS, `DENY`, `nosniff`) | Connect Amplify branch build (manual/main-only) |
+| **Frontend Hosting & Headers** | **Prepared** (`amplify.yml` with CSP, HSTS, `DENY`, `nosniff`) | Connect Amplify branch build; update `CorsAllowedOrigin`, `CognitoCallbackUrl`, `CognitoLogoutUrl` with the Amplify `https://` URL |
 
 ## 2. Trust Boundaries
 

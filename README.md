@@ -144,6 +144,6 @@ npm audit --omit=dev  # Production dependency audit
 
 ## 10. Known Limitations & Documentation
 
-- **Pre-Deployment Audit:** See [`docs/PRE_DEPLOYMENT_AUDIT.md`](docs/PRE_DEPLOYMENT_AUDIT.md) for deployment blockers (Cognito Hosted UI domain/OAuth config in SAM), cost estimates (`~$0.95–$1.50/mo` baseline without Bedrock), and deployment sequence.
+- **Pre-Deployment Audit:** See [`docs/PRE_DEPLOYMENT_AUDIT.md`](docs/PRE_DEPLOYMENT_AUDIT.md) for deployment readiness (Cognito Hosted UI PKCE, `prod` HTTPS/`BudgetAlertEmail` rules, concurrency caps, optional SNS alarm emails, cost estimates `~\$0.95–\$1.50/mo` baseline without Bedrock, and deployment sequence).
 - **Guardrails Mapping:** See [`docs/GUARDRAILS.md`](docs/GUARDRAILS.md) for the Well-Architected BP → `cfn-guard` rule mapping.
 - **Other Docs:** [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) · [`docs/API.md`](docs/API.md) · [`docs/DEPLOYMENT.md`](docs/DEPLOYMENT.md) · [`docs/TESTING.md`](docs/TESTING.md) · [`docs/adr/`](docs/adr/)
