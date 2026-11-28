@@ -7,12 +7,24 @@
  * events, malformed URLs (HTTP 400), and auth checks (no live AWS calls).
  */
 import assert from 'node:assert/strict';
-import { existsSync, readdirSync } from 'node:fs';
-import { createRequire } from 'node:module';
-import { join, resolve } from 'node:path';
+import { existsSync, readdirSync, readFileSync } from 'node:fs';
+import { Module } from 'node:module';
+import { dirname, join, resolve } from 'node:path';
 
-const require = createRequire(import.meta.url);
 const samBuildRoot = resolve(process.cwd(), '.aws-sam', 'build');
+
+function loadBuiltCjsBundle(bundlePath) {
+  const code = readFileSync(bundlePath, 'utf8');
+  assert.ok(
+    !(/^\s*export\s+/m.test(code)),
+    `Built SAM artifact ${bundlePath} appears to be ESM instead of CommonJS`,
+  );
+  const mod = new Module(bundlePath, null);
+  mod.filename = bundlePath;
+  mod.paths = Module._nodeModulePaths(dirname(bundlePath));
+  mod._compile(code, bundlePath);
+  return mod.exports;
+}
 
 function findBuiltHandler(functionLogicalId, baseName) {
   const fnDir = join(samBuildRoot, functionLogicalId);
@@ -50,9 +62,9 @@ async function main() {
   console.log(' - Submit:', submitPath);
   console.log(' - Moderation:', modPath);
 
-  const readBundle = require(readPath);
-  const submitBundle = require(submitPath);
-  const modBundle = require(modPath);
+  const readBundle = loadBuiltCjsBundle(readPath);
+  const submitBundle = loadBuiltCjsBundle(submitPath);
+  const modBundle = loadBuiltCjsBundle(modPath);
 
   assert.equal(typeof readBundle.handler, 'function', 'Read handler must be exported');
   assert.equal(typeof submitBundle.handler, 'function', 'Submit handler must be exported');
