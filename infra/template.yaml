@@ -454,3 +454,9 @@ Outputs:
   UserPoolClientId:
     Description: Cognito App Client ID
     Value: !Ref TruLenseUserPoolClient
+  TableName:
+    Description: DynamoDB Core Table Name
+    Value: !Ref TruLenseCoreTable
+  ModeratorsGroupName:
+    Description: Cognito Moderators Group Name
+    Value: !Ref TruLenseModeratorsGroup
