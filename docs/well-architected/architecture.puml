@@ -1,0 +1,46 @@
+@startuml TruLense Architecture (Phase 2 Local + Planned AWS SAM)
+skinparam componentStyle rectangle
+
+package "Client (Browser)" {
+  [React + Vite + Tailwind UI] as UI
+  [API Client + Demo Fallback] as ApiClient
+  UI --> ApiClient
+}
+
+package "Phase 2 Local Runtime (Active)" {
+  [Node.js node:http Router\n(/api/v1/*)] as LocalHttp
+  [Auth Middleware\n(local-demo | cognito)] as LocalAuth
+  [CompanyService & EvidenceService] as AppSvc
+  [Deterministic ScoreCalculator] as Scorer
+  [MockAiAnalyzer] as MockAI
+  [LocalJsonStore\n(.local-data JSON)] as LocalStore
+
+  LocalHttp --> LocalAuth
+  LocalAuth --> AppSvc
+  AppSvc --> Scorer
+  AppSvc --> LocalStore
+  AppSvc ..> MockAI
+}
+
+package "Planned AWS Target (infra/template.yaml — NOT DEPLOYED)" {
+  [API Gateway HTTP API\n(v1, Throttled 10/20)] as HttpApi
+  [Cognito User Pool\n(JWT Authorizer)] as Cognito
+  [ReadCompaniesFunction\n(arm64 Lambda, 256MB)] as ReadFn
+  [SubmitEvidenceFunction\n(arm64 Lambda, Reserved=2)] as SubmitFn
+  [DynamoDB TruLenseCore\n(On-Demand + GSI1 + SSE)] as DDB
+  [CloudWatch Logs\n(7-day retention)] as CW
+  [Amazon Bedrock\n(amazon.nova-micro-v1:0 — Planned)] as Bedrock
+
+  HttpApi --> ReadFn
+  HttpApi --> Cognito
+  Cognito --> SubmitFn
+  ReadFn --> DDB
+  SubmitFn --> DDB
+  ReadFn --> CW
+  SubmitFn --> CW
+  SubmitFn ..> Bedrock
+}
+
+ApiClient --> LocalHttp : HTTP (local dev)
+ApiClient ..> HttpApi : HTTPS (future Phase 3+)
+@enduml

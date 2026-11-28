@@ -1,0 +1,48 @@
+{
+  "name": "trulense",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "dev:api": "node server/infrastructure/http/server.ts",
+    "build": "tsc -b && vite build",
+    "build:lambda": "esbuild server/infrastructure/aws/readHandler.ts server/infrastructure/aws/submitHandler.ts --bundle --platform=node --target=node22 --format=cjs --outdir=dist-lambda --out-extension:.js=.cjs --sourcemap",
+    "lint": "eslint .",
+    "preview": "vite preview",
+    "seed:aws": "node server/infrastructure/aws/seedDemoData.ts",
+    "test": "vitest run",
+    "typecheck": "tsc --noEmit && tsc -p tsconfig.server.json --noEmit"
+  },
+  "dependencies": {
+    "@aws-sdk/client-dynamodb": "^3.1179.0",
+    "@aws-sdk/lib-dynamodb": "^3.1179.0",
+    "lucide-react": "^0.469.0",
+    "react": "^19.0.0",
+    "react-dom": "^19.0.0"
+  },
+  "devDependencies": {
+    "@eslint/js": "^10.0.1",
+    "@tailwindcss/vite": "^4.0.0",
+    "@testing-library/jest-dom": "^6.6.3",
+    "@testing-library/react": "^16.2.0",
+    "@testing-library/user-event": "^14.6.0",
+    "@types/node": "^26.6.11",
+    "@types/react": "^19.0.0",
+    "@types/react-dom": "^19.0.0",
+    "@vitejs/plugin-react": "^4.3.4",
+    "eslint": "^10.16.0",
+    "eslint-plugin-react-hooks": "^7.1.1",
+    "eslint-plugin-react-refresh": "^0.5.8",
+    "globals": "^17.14.0",
+    "jsdom": "^26.0.0",
+    "tailwindcss": "^4.0.0",
+    "typescript": "~5.7.2",
+    "typescript-eslint": "^8.74.0",
+    "vite": "^6.0.11",
+    "vitest": "^3.0.4"
+  },
+  "overrides": {
+    "rollup": "npm:@rollup/wasm-node@^4.34.0"
+  }
+}

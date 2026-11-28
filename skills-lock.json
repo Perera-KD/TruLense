@@ -1,0 +1,12 @@
+{
+  "version": 2,
+  "skills": {
+    "aws-well-architected-review": {
+      "source": "aws/agent-toolkit-for-aws",
+      "commit": "f093b5b973afc21a03c393a97f248f3007d03fe8",
+      "sourceType": "github",
+      "skillPath": "skills/core-skills/aws-well-architected-review/SKILL.md",
+      "computedHash": "b906ab59a73d274c059d089a9368b33053defd13b4a95550f0fc957c9a617025"
+    }
+  }
+}

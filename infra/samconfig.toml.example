@@ -1,0 +1,10 @@
+# Example AWS SAM CLI configuration (DO NOT DEPLOY without explicit approval and budget alerts)
+version = 0.1
+
+[default.deploy.parameters]
+stack_name = "trulense-dev"
+resolve_s3 = true
+s3_prefix = "trulense-dev"
+region = "ap-southeast-1"
+capabilities = "CAPABILITY_IAM"
+parameter_overrides = "EnvironmentName=dev CorsAllowedOrigin=http://localhost:5173"

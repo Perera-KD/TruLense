@@ -36,7 +36,15 @@ These technologies are planned and will be integrated as development progresses.
 
 ## Project Status
 
-**Early development.** The project is currently in its initial setup stage. Features and integrations are planned but not yet implemented.
+**Phase 2 (Local Full-Stack Foundation).** Includes a React + TypeScript + Vite + Tailwind CSS frontend, a locally runnable Node.js REST API (`/api/v1/*`), shared deterministic Promise Gap Score logic, mock AI analysis boundary, local JSON persistence, and AWS SAM IaC blueprints (`infra/template.yaml`, not deployed).
+
+## Documentation
+
+- [Architecture & Well-Architected Review](docs/ARCHITECTURE.md)
+- [REST API v1 Specification](docs/API.md)
+- [Local Development Guide](DEVELOPMENT.md)
+- [Testing Guide](docs/TESTING.md)
+- [Architecture Decision Records](docs/adr/)
 
 ## Core Principles
 
