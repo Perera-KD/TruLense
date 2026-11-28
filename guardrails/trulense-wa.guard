@@ -19,7 +19,7 @@ rule wa_rel09_bp03_dynamodb_pitr_configured when %ddb_tables !empty {
 # 3. REL05-BP02 (S07.md): Throttle requests / cap concurrency on write & moderation Lambdas.
 let write_functions = Resources.*[
   Type == 'AWS::Serverless::Function'
-  and Properties.FunctionName == /trulense-(submit-evidence|moderate-evidence)/
+  and Properties.Policies[*].Statement[*].Action[*] IN ['dynamodb:PutItem', 'dynamodb:TransactWriteItems']
 ]
 
 rule wa_rel05_bp02_write_lambda_reserved_concurrency when %write_functions !empty {
@@ -44,11 +44,24 @@ let sam_functions = Resources.*[ Type == 'AWS::Serverless::Function' ]
 rule wa_sec03_bp01_no_wildcard_iam_actions_or_resources when %sam_functions !empty {
   %sam_functions.Properties.Policies[*].Statement[*] {
     when Effect == 'Allow' {
-      Action != '*'
-      Action != 'dynamodb:*'
-      Action != 'dynamodb:Scan'
-      Action != 'dynamodb:DeleteItem'
-      Resource != '*'
+      when Action is_string {
+        Action != '*'
+        Action != 'dynamodb:*'
+        Action != 'dynamodb:Scan'
+        Action != 'dynamodb:DeleteItem'
+      }
+      when Action is_list {
+        Action[*] != '*'
+        Action[*] != 'dynamodb:*'
+        Action[*] != 'dynamodb:Scan'
+        Action[*] != 'dynamodb:DeleteItem'
+      }
+      when Resource is_string {
+        Resource != '*'
+      }
+      when Resource is_list {
+        Resource[*] != '*'
+      }
     }
   }
   <<WA SEC03-BP01 (Least-Privilege IAM): Lambda IAM statements must not grant wildcard (*), dynamodb:*, dynamodb:Scan, dynamodb:DeleteItem, or Resource: *.>>
@@ -94,10 +107,14 @@ rule wa_cost02_bp01_required_resource_tags {
 }
 
 # 9. SEC03-BP01 (S02.md): Scope Bedrock InvokeModel permissions to approved model/profile ARNs.
-let bedrock_if_statements = Resources.*[ Type == 'AWS::Serverless::Function' ].Properties.Policies[*].Statement[*][? is_list('Fn::If') ]
+let bedrock_if_branches = Resources.*[ Type == 'AWS::Serverless::Function' ].Properties.Policies[*].Statement[*].'Fn::If'[1]
 
-rule wa_sec03_bp01_bedrock_scoped_arns when %bedrock_if_statements !empty {
-  %bedrock_if_statements['Fn::If'][1].Resource != '*'
-  %bedrock_if_statements['Fn::If'][1].Resource[*] != '*'
+rule wa_sec03_bp01_bedrock_scoped_arns when %bedrock_if_branches !empty {
+  when %bedrock_if_branches.Resource is_string {
+    %bedrock_if_branches.Resource != '*'
+  }
+  when %bedrock_if_branches.Resource is_list {
+    %bedrock_if_branches.Resource[*] != '*'
+  }
   <<WA SEC03-BP01 (Scoped Bedrock IAM): Conditional bedrock:InvokeModel statements must scope Resource ARNs to approved foundation-model/inference-profile ARNs, never *.>>
 }
