@@ -111,7 +111,7 @@ export function computeAnalysisInputHash(input: AIAnalysisInput): string {
 
   const normalizedEvidence = [...input.evidence]
     .sort((a, b) => a.id.localeCompare(b.id))
-    .map((e) => `${e.id}:${e.category}:${e.polarity}:${e.description.trim()}`);
+    .map((e) => `${e.id}:${e.verificationStatus}:${e.category}:${e.polarity}:${e.description.trim()}`);
 
   const canonical = JSON.stringify({
     companyId: input.companyId,

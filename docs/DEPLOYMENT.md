@@ -92,6 +92,7 @@ Every `PutCommand` uses `ConditionExpression: attribute_not_exists(PK)`, so re-r
 cfn-lint infra/template.yaml
 sam validate --template-file infra/template.yaml --lint --region ap-southeast-1
 sam build --template-file infra/template.yaml
+cfn-guard validate --rules guardrails/trulense-wa.guard --data infra/template.yaml --show-summary fail
 ```
 
 *(Note: `sam` and `cfn-lint` are not installed on this local Windows machine; `.github/workflows/ci.yml` runs `cfn-lint`, `sam validate --lint`, and `sam build` automatically in CI without AWS credentials.)*

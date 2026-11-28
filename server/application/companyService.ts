@@ -1,4 +1,8 @@
-import { calculatePromiseGapScore } from '../../shared/domain/scoreCalculator.ts';
+import {
+  calculatePromiseGapScore,
+  filterVerifiedEvidence,
+} from '../../shared/domain/scoreCalculator.ts';
+import { TRULENSE_COMPANY_ID } from '../../shared/data/trulenseSelfAudit.ts';
 import type {
   CompanyScoreResponse,
   DemoCompany,
@@ -74,13 +78,23 @@ export class CompanyService {
 
   async getCompanyScore(companyId: string): Promise<CompanyScoreResponse> {
     const company = await this.getCompanyProfile(companyId);
-    const score = calculatePromiseGapScore(company.claims, company.evidenceSampleSize);
+
+    // For live non-demo companies (excluding TruLense's ledger-mapped self-audit),
+    // derive sample size strictly from human-verified evidence records so demo_sample,
+    // pending, and rejected items can never inflate score or confidence.
+    let effectiveSampleSize = company.evidenceSampleSize;
+    if (!company.isDemoData && company.id !== TRULENSE_COMPANY_ID) {
+      const records = await this.evidenceRepo.listByCompanyId(company.id);
+      effectiveSampleSize = filterVerifiedEvidence(records).length;
+    }
+
+    const score = calculatePromiseGapScore(company.claims, effectiveSampleSize);
 
     return {
       companyId: company.id,
       companyName: company.name,
       isDemoData: company.isDemoData,
-      evidenceSampleSize: company.evidenceSampleSize,
+      evidenceSampleSize: effectiveSampleSize,
       lastUpdatedLabel: company.lastUpdatedLabel,
       score,
       categoryBreakdown: company.claims.map((claim) => ({

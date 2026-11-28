@@ -1,0 +1,103 @@
+# TruLense Well-Architected Preventive CI Guardrails (cfn-guard)
+# Every rule maps to a verified Best Practice ID from aws-well-architected-review-ledger/ (mcp_read).
+
+# 1. SEC08-BP02 (S28.md): Enforce encryption at rest on DynamoDB tables.
+let ddb_tables = Resources.*[ Type == 'AWS::DynamoDB::Table' ]
+
+rule wa_sec08_bp02_dynamodb_encryption_at_rest when %ddb_tables !empty {
+  %ddb_tables.Properties.SSESpecification.SSEEnabled == true
+  <<WA SEC08-BP02 (Encryption at Rest): Every AWS::DynamoDB::Table must enable SSESpecification.SSEEnabled: true.>>
+}
+
+# 2. REL09-BP03 (S09.md): Perform data backup automatically (DynamoDB PITR configured).
+rule wa_rel09_bp03_dynamodb_pitr_configured when %ddb_tables !empty {
+  %ddb_tables.Properties.PointInTimeRecoverySpecification exists
+  %ddb_tables.Properties.PointInTimeRecoverySpecification.PointInTimeRecoveryEnabled exists
+  <<WA REL09-BP03 (Automated Backups): AWS::DynamoDB::Table must configure PointInTimeRecoverySpecification.PointInTimeRecoveryEnabled (true or prod-conditional !If).>>
+}
+
+# 3. REL05-BP02 (S07.md): Throttle requests / cap concurrency on write & moderation Lambdas.
+let write_functions = Resources.*[
+  Type == 'AWS::Serverless::Function'
+  and Properties.FunctionName == /trulense-(submit-evidence|moderate-evidence)/
+]
+
+rule wa_rel05_bp02_write_lambda_reserved_concurrency when %write_functions !empty {
+  %write_functions.Properties.ReservedConcurrentExecutions exists
+  %write_functions.Properties.ReservedConcurrentExecutions >= 1
+  %write_functions.Properties.ReservedConcurrentExecutions <= 10
+  <<WA REL05-BP02 (Concurrency & Cost Guardrail): Write/moderation Lambdas must set ReservedConcurrentExecutions between 1 and 10 to prevent runaway invocations and credit exhaustion.>>
+}
+
+# 4. SEC07-BP04 (S27.md): Define scalable data lifecycle management (CloudWatch LogGroup retention).
+let log_groups = Resources.*[ Type == 'AWS::Logs::LogGroup' ]
+
+rule wa_sec07_bp04_log_group_retention when %log_groups !empty {
+  %log_groups.Properties.RetentionInDays exists
+  %log_groups.Properties.RetentionInDays >= 7
+  <<WA SEC07-BP04 (Log Lifecycle): Every AWS::Logs::LogGroup must specify RetentionInDays >= 7 so logs do not grow indefinitely.>>
+}
+
+# 5. SEC03-BP01 (S02.md): Grant least privilege access in workload components (no wildcard IAM).
+let sam_functions = Resources.*[ Type == 'AWS::Serverless::Function' ]
+
+rule wa_sec03_bp01_no_wildcard_iam_actions_or_resources when %sam_functions !empty {
+  %sam_functions.Properties.Policies[*].Statement[*] {
+    when Effect == 'Allow' {
+      Action != '*'
+      Action != 'dynamodb:*'
+      Action != 'dynamodb:Scan'
+      Action != 'dynamodb:DeleteItem'
+      Resource != '*'
+    }
+  }
+  <<WA SEC03-BP01 (Least-Privilege IAM): Lambda IAM statements must not grant wildcard (*), dynamodb:*, dynamodb:Scan, dynamodb:DeleteItem, or Resource: *.>>
+}
+
+# 6. OPS06-BP01 (S12.md): Create actionable alerts (CloudWatch Lambda Error alarms required).
+let lambda_error_alarms = Resources.*[
+  Type == 'AWS::CloudWatch::Alarm'
+  and Properties.Namespace == 'AWS/Lambda'
+  and Properties.MetricName == 'Errors'
+]
+
+rule wa_ops06_bp01_lambda_error_alarms_present {
+  %lambda_error_alarms !empty
+  %lambda_error_alarms.Properties.Threshold >= 1
+  <<WA OPS06-BP01 (Actionable Alerts): Template must define at least one AWS::CloudWatch::Alarm for AWS/Lambda Errors with Threshold >= 1.>>
+}
+
+# 7. REL05-BP02 (S07.md): Throttle requests (HTTP API stage throttling required).
+let http_apis = Resources.*[ Type == 'AWS::Serverless::HttpApi' ]
+
+rule wa_rel05_bp02_http_api_throttling when %http_apis !empty {
+  %http_apis.Properties.DefaultRouteSettings.ThrottlingBurstLimit exists
+  %http_apis.Properties.DefaultRouteSettings.ThrottlingRateLimit exists
+  %http_apis.Properties.DefaultRouteSettings.ThrottlingBurstLimit >= 1
+  %http_apis.Properties.DefaultRouteSettings.ThrottlingRateLimit >= 1
+  <<WA REL05-BP02 (API Throttling): Every AWS::Serverless::HttpApi must define DefaultRouteSettings.ThrottlingBurstLimit and ThrottlingRateLimit.>>
+}
+
+# 8. COST02-BP01 (S16.md): Implement granular resource tagging for workload cost allocation.
+rule wa_cost02_bp01_required_resource_tags {
+  Globals.Function.Tags.Project exists
+  Globals.Function.Tags.Environment exists
+  when %ddb_tables !empty {
+    %ddb_tables.Properties.Tags[? Key == 'Project' ] !empty
+    %ddb_tables.Properties.Tags[? Key == 'Environment' ] !empty
+  }
+  when %http_apis !empty {
+    %http_apis.Properties.Tags.Project exists
+    %http_apis.Properties.Tags.Environment exists
+  }
+  <<WA COST02-BP01 (Cost Allocation Tagging): Globals.Function, DynamoDB tables, and HttpApi resources must carry Project and Environment tags.>>
+}
+
+# 9. SEC03-BP01 (S02.md): Scope Bedrock InvokeModel permissions to approved model/profile ARNs.
+let bedrock_if_statements = Resources.*[ Type == 'AWS::Serverless::Function' ].Properties.Policies[*].Statement[*][? is_list('Fn::If') ]
+
+rule wa_sec03_bp01_bedrock_scoped_arns when %bedrock_if_statements !empty {
+  %bedrock_if_statements['Fn::If'][1].Resource != '*'
+  %bedrock_if_statements['Fn::If'][1].Resource[*] != '*'
+  <<WA SEC03-BP01 (Scoped Bedrock IAM): Conditional bedrock:InvokeModel statements must scope Resource ARNs to approved foundation-model/inference-profile ARNs, never *.>>
+}

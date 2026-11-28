@@ -27,6 +27,11 @@ TruLense uses a **modular monolith** organized into four explicit layers so busi
 
 ## 4. DynamoDB Single-Table Schema & Access Patterns (`TruLenseCoreTable`)
 
+- **Verified-Only Score & Confidence Contribution:** New user submissions enter with `verificationStatus: 'pending'` and do **not** increment `company.evidenceSampleSize`. Only moderator-approved (`'verified'`) submissions atomically increment `evidenceSampleSize` (+1) via `applyModerationDecision`. Rejected (`'rejected'`) and duplicate (`409 DUPLICATE_EVIDENCE`) submissions never alter `evidenceSampleSize` or confidence (`Low` < 50, `Medium` >= 50, `High` >= 150 with 0 insufficient claims).
+- **Deterministic Evidence Trust Ranking (`shared/domain/evidenceTrustRanker.ts`):**
+  - `pending`, `pending_review`, `rejected`, and `unverified` items are strictly excluded from strongest-evidence highlights.
+  - Eligible items (`verified`, or `demo_sample` only on static demo companies) are ranked deterministically: `verified` (+100) > `demo_sample` (+40); `independent_report` (+30) > `advertised_claim` (+20) > `customer_experience` (+10); `independent_source` (+20) > `user_submitted` (+10) > `demo_seed` (+5); valid `https://` `sourceUrl` (+15). Ties break by `publishedOrSubmittedAt` descending, then `id` ascending.
+
 | Entity | `PK` | `SK` | `GSI1PK` | `GSI1SK` | Access Pattern & Operation |
 | :--- | :--- | :--- | :--- | :--- | :--- |
 | **Company Metadata** | `COMPANY#<companyId>` | `METADATA` | `COMPANIES` | `COMPANY#<companyId>` | `list()`: `Query` `GSI1` (`GSI1PK = COMPANIES`)<br>`findById(id)`: `GetItem` (`PK`, `SK`)<br>`incrementEvidenceSampleSize()`: `UpdateItem` (`ADD`, `attribute_exists(PK)`) |
@@ -34,7 +39,14 @@ TruLense uses a **modular monolith** organized into four explicit layers so busi
 | **Evidence Record** | `COMPANY#<companyId>` | `EVIDENCE#<timestamp>#<id>` | — | — | `listByCompanyId()`: `Query` (`PK`, `begins_with(SK, 'EVIDENCE#')`, `ScanIndexForward: false`) |
 | **Content-Hash Lock** | `COMPANY#<companyId>` | `HASH#<contentHash>` | — | — | `findByContentHash()`: `GetItem` (`HASH#<hash>`) -> `GetItem` (`evidenceSk`)<br>`save()`: `TransactWriteItems` (conditional `attribute_not_exists(PK)` on both hash lock and evidence item) |
 
-## 3. AWS Well-Architected Pillar Review & Trade-offs
+## 5. Evidence Trust Ranking, Verified Sample Size & Confidence
+
+- **Verified-Only Score & Confidence Contribution:** New user submissions enter with `verificationStatus: 'pending'` and do **not** increment `company.evidenceSampleSize`. Only moderator-approved (`'verified'`) submissions atomically increment `evidenceSampleSize` (+1) via `applyModerationDecision`. Rejected (`'rejected'`) and duplicate (`409 DUPLICATE_EVIDENCE`) submissions never alter `evidenceSampleSize` or confidence (`Low` < 50, `Medium` >= 50, `High` >= 150 with 0 insufficient claims).
+- **Deterministic Evidence Trust Ranking (`shared/domain/evidenceTrustRanker.ts`):**
+  - `pending`, `pending_review`, `rejected`, and `unverified` items are strictly excluded from strongest-evidence highlights.
+  - Eligible items (`verified`, or `demo_sample` only on static demo companies) are ranked deterministically: `verified` (+100) > `demo_sample` (+40); `independent_report` (+30) > `advertised_claim` (+20) > `customer_experience` (+10); `independent_source` (+20) > `user_submitted` (+10) > `demo_seed` (+5); valid `https://` `sourceUrl` (+15). Ties break by `publishedOrSubmittedAt` descending, then `id` ascending.
+
+## 6. AWS Well-Architected Pillar Review & Trade-offs
 
 > Note: The formal **Agent Toolkit Well-Architected Review** skill was not available in the coding environment; the table below documents architectural alignment and trade-offs, not a completed formal tool review.
 

@@ -176,8 +176,9 @@ function SubmissionModalDialog({
               Submit Claim or Evidence
             </h2>
             <p className="mt-1 text-xs text-[#475569]">
-              Pre-filled for <strong>{selectedCompanyName}</strong> · Records are sanitized and
-              marked unverified until reviewed.
+              Pre-filled for <strong>{selectedCompanyName}</strong> · Entries are sanitized,
+              marked <strong>pending review</strong>, and do not affect the Promise Gap Score until
+              verified by a moderator.
             </p>
           </div>
           <button
@@ -200,13 +201,13 @@ function SubmissionModalDialog({
                 <div>
                   <p className="font-semibold">
                     {lastResult.persistedToApi
-                      ? 'Evidence saved to API'
+                      ? 'Submitted for moderation review (Pending)'
                       : 'Validation passed (Demo Preview)'}
                   </p>
                   <p className="mt-1 text-xs leading-relaxed">
                     Entry for <strong>{selectedCompanyName}</strong> passed validation
                     {lastResult.persistedToApi
-                      ? ' and was added to the unverified evidence ledger.'
+                      ? ' and received pending status. It will not affect the Promise Gap Score until approved by a moderator.'
                       : ' (API mode not active; not persisted to backend).'}
                   </p>
                 </div>

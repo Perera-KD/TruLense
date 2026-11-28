@@ -184,6 +184,7 @@ npm audit --omit=dev  # Production dependency vulnerability check
 - [Architecture Overview](docs/ARCHITECTURE.md)
 - [REST API v1 Specification](docs/API.md)
 - [Deployment & Cost Guide](docs/DEPLOYMENT.md)
+- [Well-Architected CI Guardrails](docs/GUARDRAILS.md)
 - [Local Development Guide](DEVELOPMENT.md)
 - [Testing Guide](docs/TESTING.md)
 - [Phase 3E CI Validation](docs/PHASE-3E-VALIDATION.md)

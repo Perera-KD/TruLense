@@ -314,7 +314,9 @@ describe('Trulense App in API + Cognito mode', () => {
     expect(await within(dialog).findByText(/Duplicate evidence submission\./i)).toBeInTheDocument();
 
     await user.click(within(dialog).getByRole('button', { name: 'Submit evidence' }));
-    expect(await within(dialog).findByText(/Evidence saved to API/i)).toBeInTheDocument();
+    expect(
+      await within(dialog).findByText(/Submitted for moderation review \(Pending\)/i),
+    ).toBeInTheDocument();
     expect(postCalls[0].authHeader).toBe(`Bearer ${token}`);
     expect(postCalls[3].body.evidenceType).toBe('independent_report');
 

@@ -14,6 +14,12 @@ import type {
   DemoCompany,
   EvidenceRecord,
 } from '../types/trulense';
+import {
+  formatEvidenceTypeLabel,
+  formatProvenanceLabel,
+  selectStrongestEvidence,
+} from '../../shared/domain/evidenceTrustRanker.ts';
+import { sanitizeExternalUrl } from '../utils/urlSanitizer';
 import { calculatePromiseGapScore } from '../utils/scoreCalculator';
 import { CLAIM_CATEGORY_LABELS, UI_BUTTON_PRIMARY, UI_BUTTON_SECONDARY } from '../styles/tokens';
 import { ConfidenceIndicator } from './ConfidenceIndicator';
@@ -174,12 +180,18 @@ export function CompanyProfileScreen({
   };
 
   const topPositive = useMemo(
-    () => displayEvidenceRecords.find((e) => e.polarity === 'positive') ?? null,
-    [displayEvidenceRecords],
+    () =>
+      selectStrongestEvidence(displayEvidenceRecords, 'positive', {
+        allowDemoSample: displayCompany.isDemoData,
+      }),
+    [displayCompany.isDemoData, displayEvidenceRecords],
   );
   const topNegative = useMemo(
-    () => displayEvidenceRecords.find((e) => e.polarity === 'negative') ?? null,
-    [displayEvidenceRecords],
+    () =>
+      selectStrongestEvidence(displayEvidenceRecords, 'negative', {
+        allowDemoSample: displayCompany.isDemoData,
+      }),
+    [displayCompany.isDemoData, displayEvidenceRecords],
   );
 
   const overallStatus = getOverallVerdictStatus(score.gapScore);
@@ -416,46 +428,108 @@ export function CompanyProfileScreen({
           <div className="w-[84%] shrink-0 snap-start rounded-md border border-[#E2E8F0] bg-white p-5 md:w-auto">
             <div className="flex items-center justify-between gap-2">
               <EvidenceChip variant="positive" label="Strongest positive" />
-              {topPositive && <EvidenceChip variant={topPositive.verificationStatus} />}
+              {topPositive && <EvidenceChip variant={topPositive.record.verificationStatus} />}
             </div>
             {topPositive ? (
               <>
-                <p className="mt-3 text-sm font-semibold text-[#0F172A]">{topPositive.title}</p>
+                <p className="mt-3 text-sm font-semibold text-[#0F172A]">
+                  {topPositive.record.title}
+                </p>
                 <p className="mt-1.5 text-xs leading-relaxed text-[#475569]">
-                  &ldquo;{topPositive.description}&rdquo;
+                  &ldquo;{topPositive.record.description}&rdquo;
                 </p>
-                <p className="mt-2 text-[11px] text-[#475569]">
-                  Source:{' '}
-                  {topPositive.provenance === 'user_submitted'
-                    ? 'User-submitted evidence'
-                    : 'Demo seed'}
+                <p className="mt-2 text-[11px] font-medium text-[#0F766E]">
+                  {topPositive.trustReason}
                 </p>
+                <div className="mt-1.5 flex flex-wrap items-center gap-x-2 gap-y-1 text-[11px] text-[#475569]">
+                  <span>{CLAIM_CATEGORY_LABELS[topPositive.record.category]}</span>
+                  <span>·</span>
+                  <span>{formatEvidenceTypeLabel(topPositive.record.evidenceType)}</span>
+                  <span>·</span>
+                  <span>{formatProvenanceLabel(topPositive.record.provenance)}</span>
+                  <span>·</span>
+                  <span>{topPositive.record.publishedOrSubmittedAt}</span>
+                </div>
+                {(() => {
+                  const safeUrl = topPositive.record.sourceUrl
+                    ? sanitizeExternalUrl(topPositive.record.sourceUrl)
+                    : null;
+                  return safeUrl ? (
+                    <p className="mt-1 text-[11px]">
+                      <a
+                        href={safeUrl}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="font-medium text-[#1D4ED8] underline"
+                      >
+                        External source ↗
+                      </a>
+                    </p>
+                  ) : (
+                    <p className="mt-1 text-[11px] text-[#475569]">
+                      No external source URL provided
+                    </p>
+                  );
+                })()}
               </>
             ) : (
-              <p className="mt-3 text-xs text-[#475569]">No positive reports recorded yet.</p>
+              <p className="mt-3 text-xs text-[#475569]">
+                No verified positive reports recorded yet.
+              </p>
             )}
           </div>
 
           <div className="w-[84%] shrink-0 snap-start rounded-md border border-[#E2E8F0] bg-white p-5 md:w-auto">
             <div className="flex items-center justify-between gap-2">
               <EvidenceChip variant="negative" label="Strongest negative" />
-              {topNegative && <EvidenceChip variant={topNegative.verificationStatus} />}
+              {topNegative && <EvidenceChip variant={topNegative.record.verificationStatus} />}
             </div>
             {topNegative ? (
               <>
-                <p className="mt-3 text-sm font-semibold text-[#0F172A]">{topNegative.title}</p>
+                <p className="mt-3 text-sm font-semibold text-[#0F172A]">
+                  {topNegative.record.title}
+                </p>
                 <p className="mt-1.5 text-xs leading-relaxed text-[#475569]">
-                  &ldquo;{topNegative.description}&rdquo;
+                  &ldquo;{topNegative.record.description}&rdquo;
                 </p>
-                <p className="mt-2 text-[11px] text-[#475569]">
-                  Source:{' '}
-                  {topNegative.provenance === 'user_submitted'
-                    ? 'User-submitted evidence'
-                    : 'Demo seed'}
+                <p className="mt-2 text-[11px] font-medium text-[#B91C1C]">
+                  {topNegative.trustReason}
                 </p>
+                <div className="mt-1.5 flex flex-wrap items-center gap-x-2 gap-y-1 text-[11px] text-[#475569]">
+                  <span>{CLAIM_CATEGORY_LABELS[topNegative.record.category]}</span>
+                  <span>·</span>
+                  <span>{formatEvidenceTypeLabel(topNegative.record.evidenceType)}</span>
+                  <span>·</span>
+                  <span>{formatProvenanceLabel(topNegative.record.provenance)}</span>
+                  <span>·</span>
+                  <span>{topNegative.record.publishedOrSubmittedAt}</span>
+                </div>
+                {(() => {
+                  const safeUrl = topNegative.record.sourceUrl
+                    ? sanitizeExternalUrl(topNegative.record.sourceUrl)
+                    : null;
+                  return safeUrl ? (
+                    <p className="mt-1 text-[11px]">
+                      <a
+                        href={safeUrl}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="font-medium text-[#1D4ED8] underline"
+                      >
+                        External source ↗
+                      </a>
+                    </p>
+                  ) : (
+                    <p className="mt-1 text-[11px] text-[#475569]">
+                      No external source URL provided
+                    </p>
+                  );
+                })()}
               </>
             ) : (
-              <p className="mt-3 text-xs text-[#475569]">No negative reports recorded yet.</p>
+              <p className="mt-3 text-xs text-[#475569]">
+                No verified negative reports recorded yet.
+              </p>
             )}
           </div>
         </div>

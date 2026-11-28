@@ -64,5 +64,25 @@ jobs:
           cfn-lint infra/template.yaml
           sam validate --template-file infra/template.yaml --lint --region ap-southeast-1
 
+      - name: Install pinned cfn-guard (3.1.2)
+        run: |
+          curl -fsSL https://github.com/aws-cloudformation/cloudformation-guard/releases/download/3.1.2/cfn-guard-v3-ubuntu-latest.tar.gz -o cfn-guard.tar.gz
+          tar -xzf cfn-guard.tar.gz
+          sudo mv cfn-guard-v3-ubuntu-latest/cfn-guard /usr/local/bin/cfn-guard
+          cfn-guard --version
+
+      - name: Run Well-Architected cfn-guard guardrails & negative fixture tests
+        run: |
+          cfn-guard validate --rules guardrails/trulense-wa.guard --data infra/template.yaml --show-summary fail
+          cfn-guard validate --rules guardrails/trulense-wa.guard --data guardrails/fixtures/pass-dev.yaml --show-summary fail
+          cfn-guard validate --rules guardrails/trulense-wa.guard --data guardrails/fixtures/pass-prod.yaml --show-summary fail
+          for fixture in guardrails/fixtures/fail-*.yaml; do
+            echo "Testing negative guardrail fixture: $fixture"
+            if cfn-guard validate --rules guardrails/trulense-wa.guard --data "$fixture" --show-summary fail; then
+              echo "ERROR: Expected $fixture to fail cfn-guard validation, but it passed!"
+              exit 1
+            fi
+          done
+
       - name: Build SAM deployment package
         run: sam build --template-file infra/template.yaml

@@ -2,9 +2,14 @@ import { useRef } from 'react';
 import { createPortal } from 'react-dom';
 import type { SelfAuditSnapshotKey } from '../../shared/domain/selfAuditTypes.ts';
 import {
+  formatEvidenceTypeLabel,
+  formatProvenanceLabel,
+} from '../../shared/domain/evidenceTrustRanker.ts';
+import {
   TRULENSE_COMPANY_ID,
   TRULENSE_SELF_AUDIT,
 } from '../../shared/data/trulenseSelfAudit.ts';
+import { sanitizeExternalUrl } from '../utils/urlSanitizer';
 import { useDialogFocusTrap } from '../hooks/useDialogFocusTrap';
 import type { DemoCompany, DeterministicScoreResult, EvidenceRecord } from '../types/trulense';
 import { CLAIM_CATEGORY_LABELS } from '../styles/tokens';
@@ -212,31 +217,56 @@ export function SourceDrawer({
               </p>
             ) : (
               <ul className="mt-2 space-y-2">
-                {visibleQuotes.map((item) => (
-                  <li
-                    key={item.id}
-                    className="rounded-md border border-[#E2E8F0] bg-white p-3 text-xs"
-                  >
-                    <div className="flex flex-wrap items-center justify-between gap-2">
-                      <EvidenceChip
-                        variant={
-                          item.polarity === 'positive'
-                            ? 'positive'
-                            : item.polarity === 'negative'
-                              ? 'negative'
-                              : 'neutral'
-                        }
-                      />
-                      <span className="tabular-nums text-[#475569]">
-                        {item.sourcePlatform} · {item.publishedOrSubmittedAt}
-                      </span>
-                    </div>
-                    <p className="mt-2 font-semibold text-[#0F172A]">{item.title}</p>
-                    <p className="mt-1 leading-relaxed text-[#475569]">
-                      &ldquo;{item.description}&rdquo;
-                    </p>
-                  </li>
-                ))}
+                {visibleQuotes.map((item) => {
+                  const safeUrl = item.sourceUrl ? sanitizeExternalUrl(item.sourceUrl) : null;
+                  return (
+                    <li
+                      key={item.id}
+                      className="rounded-md border border-[#E2E8F0] bg-white p-3 text-xs"
+                    >
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <div className="flex flex-wrap items-center gap-1.5">
+                          <EvidenceChip
+                            variant={
+                              item.polarity === 'positive'
+                                ? 'positive'
+                                : item.polarity === 'negative'
+                                  ? 'negative'
+                                  : 'neutral'
+                            }
+                          />
+                          <EvidenceChip variant={item.verificationStatus} />
+                        </div>
+                        <span className="tabular-nums text-[#475569]">
+                          {item.sourcePlatform} · {item.publishedOrSubmittedAt}
+                        </span>
+                      </div>
+                      <p className="mt-2 font-semibold text-[#0F172A]">{item.title}</p>
+                      <p className="mt-1 leading-relaxed text-[#475569]">
+                        &ldquo;{item.description}&rdquo;
+                      </p>
+                      <div className="mt-2 flex flex-wrap items-center justify-between gap-2 text-[11px] text-[#475569]">
+                        <span>
+                          {CLAIM_CATEGORY_LABELS[item.category]} ·{' '}
+                          {formatEvidenceTypeLabel(item.evidenceType)} ·{' '}
+                          {formatProvenanceLabel(item.provenance)}
+                        </span>
+                        {safeUrl ? (
+                          <a
+                            href={safeUrl}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="font-medium text-[#1D4ED8] underline"
+                          >
+                            External source ↗
+                          </a>
+                        ) : (
+                          <span>No external source URL provided</span>
+                        )}
+                      </div>
+                    </li>
+                  );
+                })}
               </ul>
             )}
           </div>

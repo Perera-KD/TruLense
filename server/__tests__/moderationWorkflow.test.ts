@@ -8,6 +8,7 @@ import { filterVerifiedEvidence } from '../../shared/domain/scoreCalculator.ts';
 import { CompanyService } from '../application/companyService.ts';
 import { EvidenceService } from '../application/evidenceService.ts';
 import { ConflictError, ValidationError } from '../domain/errors.ts';
+import { MockAiAnalyzer } from '../infrastructure/ai/mockAiAnalyzer.ts';
 import { CognitoJwtVerifier } from '../infrastructure/auth/cognitoJwtVerifier.ts';
 import { createModerationHandler } from '../infrastructure/aws/moderationHandler.ts';
 import { createApp } from '../infrastructure/http/app.ts';
@@ -350,5 +351,40 @@ describe('Human evidence verification workflow', () => {
       },
     });
     expect(modOk.statusCode).toBe(200);
+  });
+
+  it('invalidates AI analysis cache when pending evidence is approved to verified', async () => {
+    const store = new LocalJsonStore(null);
+    const analyzer = new MockAiAnalyzer();
+    const companySvc = new CompanyService(store, store, analyzer);
+    const evidenceSvc = new EvidenceService(store, store);
+
+    const submitted = await evidenceSvc.submitEvidence({
+      companyId: 'comp-cloudpulse',
+      category: 'pricing',
+      evidenceType: 'independent_report',
+      polarity: 'negative',
+      sourceUrl: 'https://example.com/cache-test',
+      description: 'Cache invalidation test submission for billing overage.',
+    });
+
+    // While pending: excluded from AI analysis
+    const analysisWhilePending = await companySvc.getCompanyAnalysis('comp-cloudpulse');
+    expect(analysisWhilePending.evidenceCount).toBe(4);
+    const hashBefore = analysisWhilePending.analysis?.inputHash;
+    expect(hashBefore).toBeTruthy();
+
+    // After moderator approval: included in AI analysis with a new inputHash (not stale cache)
+    await evidenceSvc.moderateEvidence({
+      companyId: 'comp-cloudpulse',
+      evidenceId: submitted.id,
+      action: 'approve',
+      moderatorSub: 'mod-cache-tester',
+    });
+
+    const analysisAfterApprove = await companySvc.getCompanyAnalysis('comp-cloudpulse');
+    expect(analysisAfterApprove.evidenceCount).toBe(5);
+    expect(analysisAfterApprove.analysis?.cached).toBe(false);
+    expect(analysisAfterApprove.analysis?.inputHash).not.toBe(hashBefore);
   });
 });
