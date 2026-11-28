@@ -2,7 +2,7 @@ import { createServer } from 'node:http';
 import { resolve } from 'node:path';
 import { CompanyService } from '../../application/companyService.ts';
 import { EvidenceService } from '../../application/evidenceService.ts';
-import { MockAiAnalyzer } from '../ai/mockAiAnalyzer.ts';
+import { createAiAnalyzerFromEnv } from '../ai/createAiAnalyzer.ts';
 import type { AuthMode } from '../auth/authMiddleware.ts';
 import { CognitoJwtVerifier } from '../auth/cognitoJwtVerifier.ts';
 import { ConsoleJsonLogger } from '../logging/logger.ts';
@@ -32,7 +32,7 @@ const jwtVerifier =
     : undefined;
 
 const store = new LocalJsonStore(dataFile);
-const aiAnalyzer = new MockAiAnalyzer();
+const aiAnalyzer = createAiAnalyzerFromEnv(process.env);
 const companyService = new CompanyService(store, store, aiAnalyzer);
 const evidenceService = new EvidenceService(store, store);
 const logger = new ConsoleJsonLogger();

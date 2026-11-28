@@ -7,9 +7,11 @@ import type {
 import {
   type AIAnalysisResult,
   type AIAnalyzer,
+  type ClaimExtractionResult,
   validateAIAnalysisOutput,
 } from '../domain/aiAnalyzer.ts';
-import { AppError, NotFoundError } from '../domain/errors.ts';
+import { AppError, NotFoundError, ValidationError } from '../domain/errors.ts';
+import { redactPii, sanitizePlainText } from '../domain/piiRedactor.ts';
 import type { CompanyRepository, EvidenceRepository } from '../domain/repositories.ts';
 
 export interface CompanyAnalysisResponse {
@@ -18,6 +20,14 @@ export interface CompanyAnalysisResponse {
   companyName: string;
   evidenceCount: number;
   analysis: AIAnalysisResult | null;
+  reason?: string;
+}
+
+export interface ClaimExtractionResponse {
+  status: 'available' | 'unavailable';
+  companyId: string;
+  companyName: string;
+  extraction: ClaimExtractionResult | null;
   reason?: string;
 }
 
@@ -158,5 +168,63 @@ export class CompanyService {
         inputTruncated: rawResult.inputTruncated,
       },
     };
+  }
+
+  async extractCompanyClaims(
+    companyId: string,
+    input: { pageContent: unknown; sourceLabel?: unknown },
+  ): Promise<ClaimExtractionResponse> {
+    const company = await this.getCompanyProfile(companyId);
+
+    const rawContent =
+      typeof input.pageContent === 'string' ? sanitizePlainText(input.pageContent) : '';
+    if (rawContent.length < 40 || rawContent.length > 12_000) {
+      throw new ValidationError('Invalid claim extraction payload.', {
+        pageContent: 'pageContent must be between 40 and 12,000 characters.',
+      });
+    }
+
+    const sourceLabel =
+      typeof input.sourceLabel === 'string' && input.sourceLabel.trim().length > 0
+        ? sanitizePlainText(input.sourceLabel).slice(0, 120)
+        : 'Company-provided pricing/terms content';
+
+    const redacted = redactPii(rawContent);
+
+    if (!this.aiAnalyzer?.extractClaimsFromPage) {
+      return {
+        status: 'unavailable',
+        companyId: company.id,
+        companyName: company.name,
+        extraction: null,
+        reason: 'AI claim extraction provider is not configured.',
+      };
+    }
+
+    try {
+      const extraction = await this.aiAnalyzer.extractClaimsFromPage({
+        companyId: company.id,
+        companyName: company.name,
+        sourceLabel,
+        pageContent: redacted.text,
+      });
+
+      return {
+        status: 'available',
+        companyId: company.id,
+        companyName: company.name,
+        extraction,
+      };
+    } catch (err) {
+      const message =
+        err instanceof Error && err.message
+          ? err.message
+          : 'AI claim extraction is currently unavailable.';
+      throw new AppError(
+        503,
+        'AI_UNAVAILABLE',
+        `${message} Deterministic Promise Gap Scores remain unaffected.`,
+      );
+    }
   }
 }

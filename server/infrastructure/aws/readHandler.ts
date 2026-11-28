@@ -1,17 +1,32 @@
 import { randomUUID } from 'node:crypto';
 import { CompanyService } from '../../application/companyService.ts';
-import { AppError, NotFoundError } from '../../domain/errors.ts';
-import { MockAiAnalyzer } from '../ai/mockAiAnalyzer.ts';
+import {
+  AppError,
+  NotFoundError,
+  PayloadTooLargeError,
+  UnauthorizedError,
+  UnsupportedMediaTypeError,
+  ValidationError,
+} from '../../domain/errors.ts';
+import { createAiAnalyzerFromEnv } from '../ai/createAiAnalyzer.ts';
 import { loadLambdaConfig } from '../config/envConfig.ts';
 import { ConsoleJsonLogger, type StructuredLogger } from '../logging/logger.ts';
 import { DynamoDBRepository } from '../persistence/dynamoDbRepository.ts';
 
 export interface ApiGatewayHttpEventV2 {
   rawPath?: string;
+  headers?: Record<string, string | undefined>;
+  body?: string | null;
+  isBase64Encoded?: boolean;
   requestContext?: {
     http?: {
       method?: string;
       path?: string;
+    };
+    authorizer?: {
+      jwt?: {
+        claims?: Record<string, string | undefined>;
+      };
     };
   };
   queryStringParameters?: Record<string, string | undefined>;
@@ -40,6 +55,7 @@ const SECURITY_HEADERS: Record<string, string> = {
 export function createReadHandler(
   companyService: CompanyService,
   logger: StructuredLogger = new ConsoleJsonLogger(),
+  authMode: 'cognito' | 'local-demo' = 'local-demo',
 ) {
   return async function handler(event: ApiGatewayHttpEventV2): Promise<ApiGatewayHttpResultV2> {
     const startedAt = performance.now();
@@ -86,6 +102,50 @@ export function createReadHandler(
       if (method === 'GET' && analysisMatch) {
         const companyId = decodeURIComponent(analysisMatch[1]);
         const data = await companyService.getCompanyAnalysis(companyId);
+        return {
+          statusCode: 200,
+          headers: { ...SECURITY_HEADERS, 'X-Request-Id': requestId },
+          body: JSON.stringify({ data }),
+        };
+      }
+
+      const extractClaimsMatch = rawPath.match(
+        /^\/api\/v1\/companies\/([^/]+)\/extract-claims$/,
+      );
+      if (method === 'POST' && extractClaimsMatch) {
+        if (authMode === 'cognito') {
+          const sub = event.requestContext?.authorizer?.jwt?.claims?.sub;
+          if (!sub || sub.trim().length === 0) {
+            throw new UnauthorizedError('Authenticated Cognito JWT subject is required.');
+          }
+        }
+        const contentType =
+          event.headers?.['content-type'] ?? event.headers?.['Content-Type'] ?? '';
+        if (!contentType.toLowerCase().includes('application/json')) {
+          throw new UnsupportedMediaTypeError();
+        }
+        const rawBody = event.body ?? '';
+        const decoded = event.isBase64Encoded
+          ? Buffer.from(rawBody, 'base64').toString('utf8')
+          : rawBody;
+        if (Buffer.byteLength(decoded, 'utf8') > 16 * 1024) {
+          throw new PayloadTooLargeError('Request payload exceeds 16 KB limit.');
+        }
+        let parsed: unknown;
+        try {
+          parsed = JSON.parse(decoded);
+        } catch {
+          throw new ValidationError('Malformed JSON payload.');
+        }
+        if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
+          throw new ValidationError('Request body must be a JSON object.');
+        }
+        const payload = parsed as Record<string, unknown>;
+        const companyId = decodeURIComponent(extractClaimsMatch[1]);
+        const data = await companyService.extractCompanyClaims(companyId, {
+          pageContent: payload.pageContent,
+          sourceLabel: payload.sourceLabel,
+        });
         return {
           statusCode: 200,
           headers: { ...SECURITY_HEADERS, 'X-Request-Id': requestId },
@@ -153,8 +213,9 @@ export function createDynamoDbReadHandler(
     region: config.awsRegion,
   });
   return createReadHandler(
-    new CompanyService(repository, repository, new MockAiAnalyzer()),
+    new CompanyService(repository, repository, createAiAnalyzerFromEnv(env)),
     logger,
+    config.authMode,
   );
 }
 

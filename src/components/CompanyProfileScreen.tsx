@@ -27,6 +27,7 @@ import {
   ShapeHelpCircleIcon,
 } from './icons/ShapeIcons';
 import { SourceDrawer } from './SourceDrawer';
+import { ClaimExtractorPanel } from './ClaimExtractorPanel';
 import { TruLenseSelfAuditPanel } from './TruLenseSelfAuditPanel';
 import { VerdictBadge } from './VerdictBadge';
 
@@ -383,6 +384,8 @@ export function CompanyProfileScreen({
               />
             ))}
           </div>
+
+          <ClaimExtractorPanel company={displayCompany} dataSource={dataSource} />
         </div>
       </div>
 

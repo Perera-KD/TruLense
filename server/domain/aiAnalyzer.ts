@@ -2,6 +2,7 @@ import { createHash } from 'node:crypto';
 import type {
   AdvertisedClaim,
   AlignmentStatus,
+  ClaimCategory,
   EvidenceRecord,
   EvidenceStrength,
 } from '../../shared/domain/types.ts';
@@ -11,6 +12,11 @@ import type {
  * (~4 characters per token heuristic; NOT an exact model tokenizer).
  */
 export const DEFAULT_AI_MAX_INPUT_CHARS = 10_000;
+
+/**
+ * Conservative output token ceiling for claim extraction and evidence synthesis.
+ */
+export const DEFAULT_AI_MAX_OUTPUT_TOKENS = 800;
 
 export interface ClaimAssessment {
   claimId: string;
@@ -50,8 +56,39 @@ export interface TruncatedEvidenceResult {
   originalCount: number;
 }
 
+export interface ExtractedClaim {
+  category: ClaimCategory;
+  claimText: string;
+  sourceSection: string;
+  confidenceNote: string;
+}
+
+export interface ClaimExtractionInput {
+  companyId: string;
+  companyName: string;
+  sourceLabel: string;
+  pageContent: string;
+}
+
+export interface ClaimExtractionResult {
+  provider: string;
+  modelId: string;
+  promptVersion: string;
+  companyId: string;
+  sourceLabel: string;
+  aiGenerated: true;
+  requiresHumanVerification: true;
+  extractedClaims: ExtractedClaim[];
+  uncertaintyNotes: string[];
+  injectionFlagged: boolean;
+  inputHash: string;
+  cached: boolean;
+  inputTruncated: boolean;
+}
+
 export interface AIAnalyzer {
   analyzeCompany(input: AIAnalysisInput): Promise<AIAnalysisResult>;
+  extractClaimsFromPage?(input: ClaimExtractionInput): Promise<ClaimExtractionResult>;
 }
 
 const VALID_ALIGNMENTS = new Set<AlignmentStatus>([
@@ -220,5 +257,118 @@ export function validateAIAnalysisOutput(
     uncertaintyNotes: toStringList(record.uncertaintyNotes),
     claimAssessments,
     injectionFlagged: Boolean(record.injectionFlagged),
+  };
+}
+
+const VALID_CLAIM_CATEGORIES = new Set<ClaimCategory>([
+  'pricing',
+  'support',
+  'privacy',
+  'reliability',
+  'cancellation',
+]);
+
+export function computeClaimExtractionInputHash(input: ClaimExtractionInput): string {
+  const canonical = JSON.stringify({
+    companyId: input.companyId,
+    sourceLabel: input.sourceLabel.trim(),
+    pageContent: input.pageContent.trim(),
+  });
+  return createHash('sha256').update(canonical, 'utf8').digest('hex');
+}
+
+export function wrapUntrustedPageContentXml(sourceLabel: string, text: string): string {
+  const escapedLabel = sourceLabel
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;');
+  const escapedText = text
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;');
+  return `<untrusted_page_content source="${escapedLabel}">${escapedText}</untrusted_page_content>`;
+}
+
+/**
+ * Validates AI-extracted claims from company-provided or user-supplied page content:
+ * - Rejects any numeric score smuggling (`score`, `gapScore`, `alignmentScore`).
+ * - Drops any invented categories not in TruLense's allowlisted ClaimCategory enum.
+ * - Always stamps `aiGenerated: true` and `requiresHumanVerification: true`.
+ */
+export function validateClaimExtractionOutput(raw: unknown): ClaimExtractionResult {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) {
+    throw new Error('AI claim extraction output must be a JSON object.');
+  }
+
+  const record = raw as Record<string, unknown>;
+  if ('gapScore' in record || 'score' in record || 'alignmentScore' in record) {
+    throw new Error('AI claim extraction output must not include numeric Promise Gap Scores.');
+  }
+
+  if (
+    typeof record.provider !== 'string' ||
+    typeof record.modelId !== 'string' ||
+    typeof record.promptVersion !== 'string' ||
+    typeof record.companyId !== 'string' ||
+    typeof record.sourceLabel !== 'string'
+  ) {
+    throw new Error('AI claim extraction output missing required metadata fields.');
+  }
+
+  const rawClaims = Array.isArray(record.extractedClaims) ? record.extractedClaims : [];
+  const extractedClaims: ExtractedClaim[] = [];
+
+  for (const item of rawClaims) {
+    if (!item || typeof item !== 'object' || Array.isArray(item)) continue;
+    const c = item as Record<string, unknown>;
+    if ('gapScore' in c || 'score' in c || 'alignmentScore' in c) {
+      throw new Error('AI extracted claim must not include numeric Promise Gap Scores.');
+    }
+    if (
+      typeof c.category !== 'string' ||
+      !VALID_CLAIM_CATEGORIES.has(c.category as ClaimCategory)
+    ) {
+      continue;
+    }
+    if (typeof c.claimText !== 'string' || c.claimText.trim().length < 8) {
+      continue;
+    }
+    extractedClaims.push({
+      category: c.category as ClaimCategory,
+      claimText: c.claimText.trim().slice(0, 320),
+      sourceSection:
+        typeof c.sourceSection === 'string' && c.sourceSection.trim().length > 0
+          ? c.sourceSection.trim().slice(0, 120)
+          : record.sourceLabel.trim().slice(0, 120),
+      confidenceNote:
+        typeof c.confidenceNote === 'string' && c.confidenceNote.trim().length > 0
+          ? c.confidenceNote.trim().slice(0, 200)
+          : 'AI-extracted; requires verified evidence or human verification.',
+    });
+    if (extractedClaims.length >= 12) break;
+  }
+
+  const uncertaintyNotes = Array.isArray(record.uncertaintyNotes)
+    ? record.uncertaintyNotes
+        .filter((item): item is string => typeof item === 'string' && item.trim().length > 0)
+        .slice(0, 8)
+        .map((item) => item.trim().slice(0, 240))
+    : [];
+
+  return {
+    provider: record.provider,
+    modelId: record.modelId,
+    promptVersion: record.promptVersion,
+    companyId: record.companyId,
+    sourceLabel: record.sourceLabel.trim().slice(0, 120),
+    aiGenerated: true,
+    requiresHumanVerification: true,
+    extractedClaims,
+    uncertaintyNotes,
+    injectionFlagged: Boolean(record.injectionFlagged),
+    inputHash: typeof record.inputHash === 'string' ? record.inputHash : '',
+    cached: Boolean(record.cached),
+    inputTruncated: Boolean(record.inputTruncated),
   };
 }

@@ -46,7 +46,7 @@ At the center of TruLense is the **Promise Gap Score** (`0` = promises match rea
 | **Local Full-Stack App** | **Implemented & Tested** | React frontend + Node.js REST API (`/api/v1/*`) + `LocalJsonStore` |
 | **AWS Code Adapters** | **Implemented (Not Deployed)** | `DynamoDBRepository`, `readHandler`, `submitHandler`, `CognitoJwtVerifier` |
 | **AWS Infrastructure (SAM)** | **Validated in CI (Not Deployed)** | `infra/template.yaml` passes `cfn-lint`, `sam validate --lint`, `sam build` |
-| **Amazon Bedrock Integration** | **Planned** | Currently uses `MockAiAnalyzer` locally; no live Bedrock calls |
+| **Amazon Bedrock Integration** | **Implemented (Disabled by Default)** | `BedrockAiAnalyzer` (`ConverseCommand`) wired via `ENABLE_BEDROCK=false` default; `MockAiAnalyzer` active locally |
 | **Live AWS Resources** | **Not Provisioned** | Zero AWS resources created; \$0.00 cloud spend |
 
 ---
@@ -73,7 +73,7 @@ At the center of TruLense is the **Promise Gap Score** (`0` = promises match rea
 | **Backend** | Node.js 22, TypeScript, zero-dependency `node:http` router | AWS Lambda (`arm64`) + Amazon API Gateway HTTP API |
 | **Persistence** | `LocalJsonStore` (atomic JSON file / in-memory) | `DynamoDBRepository` -> Amazon DynamoDB On-Demand + `GSI1` (not deployed) |
 | **Authentication** | `local-demo` mode + `CognitoJwtVerifier` + PKCE client | Amazon Cognito User Pool & JWT Authorizer (not deployed) |
-| **AI Analysis** | `MockAiAnalyzer` (bounded input, SHA-256 cache) | Amazon Bedrock (`amazon.nova-micro-v1:0`, **planned — not implemented**) |
+| **AI Analysis** | `MockAiAnalyzer` (bounded input, SHA-256 cache) | `BedrockAiAnalyzer` (`amazon.nova-micro-v1:0` / `apac.amazon.nova-micro-v1:0`, disabled unless `EnableBedrock=true`) |
 | **Observability & IaC** | Structured JSON logger (`ConsoleJsonLogger`), AWS SAM (`infra/template.yaml`) | CloudWatch Logs (7-day retention), Alarms, AWS Budgets (not deployed) |
 
 ---

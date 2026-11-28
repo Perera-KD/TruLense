@@ -17,7 +17,7 @@ TruLense uses a **modular monolith** organized into four explicit layers so busi
 | HTTP Transport | `node:http` router (`app.ts`) | Amazon API Gateway HTTP API + AWS Lambda (`arm64`) |
 | Persistence | `LocalJsonStore` (in-memory / JSON file) | `DynamoDBRepository` -> Amazon DynamoDB (`TruLenseCoreTable`, On-Demand) |
 | Auth Boundary | `requireContributorAuth` (`local-demo`) | Amazon Cognito User Pool + JWT Authorizer |
-| AI Analysis | `MockAiAnalyzer` (schema + ID validated) | `MockAiAnalyzer` (Bedrock deferred to Phase 4) |
+| AI Analysis | `MockAiAnalyzer` (schema + ID validated) | `BedrockAiAnalyzer` (`amazon.nova-micro-v1:0`, disabled unless `ENABLE_BEDROCK=true` & `AI_PROVIDER=bedrock`) |
 | Observability | Structured JSON console logger | Amazon CloudWatch Logs (7-day retention) + Alarms + Budgets |
 
 ## 3. Local vs. AWS Persistence

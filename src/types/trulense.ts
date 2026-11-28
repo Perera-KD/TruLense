@@ -33,3 +33,34 @@ export interface CompanyAnalysisResponse {
   analysis: AIAnalysisResult | null;
   reason?: string;
 }
+
+export interface ExtractedClaim {
+  category: import('../../shared/domain/types.ts').ClaimCategory;
+  claimText: string;
+  sourceSection: string;
+  confidenceNote: string;
+}
+
+export interface ClaimExtractionResult {
+  provider: string;
+  modelId: string;
+  promptVersion: string;
+  companyId: string;
+  sourceLabel: string;
+  aiGenerated: true;
+  requiresHumanVerification: true;
+  extractedClaims: ExtractedClaim[];
+  uncertaintyNotes: string[];
+  injectionFlagged: boolean;
+  inputHash: string;
+  cached: boolean;
+  inputTruncated: boolean;
+}
+
+export interface ClaimExtractionResponse {
+  status: 'available' | 'unavailable';
+  companyId: string;
+  companyName: string;
+  extraction: ClaimExtractionResult | null;
+  reason?: string;
+}

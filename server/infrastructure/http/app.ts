@@ -170,6 +170,25 @@ export function createApp(deps: AppDependencies) {
         return;
       }
 
+      const companyExtractClaimsMatch = pathname.match(
+        /^\/api\/v1\/companies\/([^/]+)\/extract-claims$/,
+      );
+      if (method === 'POST' && companyExtractClaimsMatch) {
+        await requireContributorAuth(req, {
+          mode: authMode,
+          jwtVerifier: deps.jwtVerifier,
+          nodeEnv,
+        });
+        const companyId = decodeURIComponent(companyExtractClaimsMatch[1]);
+        const body = await readJsonBody(req);
+        const result = await deps.companyService.extractCompanyClaims(companyId, {
+          pageContent: body.pageContent,
+          sourceLabel: body.sourceLabel,
+        });
+        sendJson(res, 200, { data: result });
+        return;
+      }
+
       const companyProfileMatch = pathname.match(/^\/api\/v1\/companies\/([^/]+)$/);
       if (method === 'GET' && companyProfileMatch) {
         const companyId = decodeURIComponent(companyProfileMatch[1]);

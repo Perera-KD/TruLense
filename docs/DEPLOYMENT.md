@@ -9,7 +9,7 @@
 | **Cognito RS256 JWT Verification** | **Implemented** (`CognitoJwtVerifier` using `node:crypto` + JWKS caching/rotation) | Wire `CognitoUserPool` outputs to `COGNITO_ISSUER` & `COGNITO_CLIENT_ID` |
 | **Lambda Handler Entry Points** | **Implemented** (`readHandler.ts`, `submitHandler.ts` wired to `DynamoDBRepository` + `esbuild` bundling) | Deploy via `sam build && sam deploy` after explicit approval |
 | **Database Persistence** | **Implemented** (`DynamoDBRepository` with AWS SDK v3, single-table PK/SK + GSI1 + `TransactWriteCommand` dedup; `LocalJsonStore` preserved for local dev) | Seed initial `DEMO_COMPANIES` items into `TruLenseCoreTable` after stack creation |
-| **AI Analysis** | **Mocked** (`MockAiAnalyzer` with char-budget & SHA-256 cache) | Implement `BedrockAiAnalyzer` (`amazon.nova-micro-v1:0`) in Phase 4 |
+| **AI Analysis** | `MockAiAnalyzer` (local) & `BedrockAiAnalyzer` (`ConverseCommand`, disabled by default) | Enable via `EnableBedrock=true` + `AI_PROVIDER=bedrock` after verifying model access in `ap-southeast-1` |
 | **Frontend Hosting & Headers** | **Prepared** (`amplify.yml` with CSP, HSTS, `DENY`, `nosniff`) | Connect Amplify branch build (manual/main-only) |
 
 ## 2. Trust Boundaries
@@ -61,7 +61,25 @@ Every `PutCommand` uses `ConditionExpression: attribute_not_exists(PK)`, so re-r
 6. **AWS Amplify Hosting (`ap-southeast-1`):** ~10 build min (\$0.01/min = \$0.10) + ~1 GB data transfer out (\$0.15/GB = \$0.15) + storage (<1 GB, \$0.023/GB-month) = **~\$0.27/month**.
 7. **Data Transfer Out (API Gateway / Lambda, `ap-southeast-1`):** ~0.1 GB/month at ~\$0.12/GB = **~\$0.01/month**.
 8. **AWS Budgets (`TruLenseMonthlyBudget`):** First 2 cost budgets = **\$0.00/month**.
-9. **Amazon Bedrock (Phase 4, NOT enabled):** **\$0.00/month**.
+9. **Amazon Bedrock (`EnableBedrock=false` by default):** **\$0.00/month** when disabled.
+
+### 4.1 Amazon Bedrock Availability, IAM & Cost Estimate (`ap-southeast-1`, Verified 2026-11-28)
+
+- **Regional Availability Verification (2026-11-28 via AWS Documentation MCP):**
+  - `models-region-compatibility.html` and `model-card-amazon-nova-micro.html` list `ap-southeast-1` (Singapore) under **Nova Micro (`amazon.nova-micro-v1:0`)** Regional Availability (128K context, 10K max output).
+  - The Nova Micro model card explicitly documents `us.amazon.nova-micro-v1:0` and `eu.amazon.nova-micro-v1:0` Geo inference IDs (`Global`: Not supported), while Bedrock APAC cross-region documentation also references `apac.amazon.nova-micro-v1:0`.
+  - **Account-level verification blocker:** Actual account-level `ListInferenceProfiles` / `GetFoundationModel` access in `ap-southeast-1` cannot be verified without live AWS credentials. Both `BEDROCK_MODEL_ID` (default `amazon.nova-micro-v1:0`) and `BEDROCK_REGION` (default `ap-southeast-1`) are configurable via environment variables.
+- **Least-Privilege IAM & Guardrails:**
+  - `infra/template.yaml` keeps `EnableBedrock: 'false'` by default (`AI_PROVIDER=mock`).
+  - Only when `EnableBedrock=true` does `ReadCompaniesFunction` receive `bedrock:InvokeModel` scoped to `arn:aws:bedrock:ap-southeast-1::foundation-model/amazon.nova-micro-v1:0`, the account's `apac.amazon.nova-micro-v1:0` inference profile ARN, and APAC destination foundation-model ARNs (`ap-northeast-1`, `ap-northeast-2`, `ap-south-1`, `ap-southeast-2`). No wildcard `*` resources are granted.
+- **Cost Assumptions (`amazon.nova-micro-v1:0` / `apac.amazon.nova-micro-v1:0`):**
+  - Published APAC CRIS / reference rates: **~\$0.035–\$0.037 per 1M input tokens** and **~\$0.140–\$0.148 per 1M output tokens** (no Free Tier assumed).
+  - **Per-Analysis / Extraction Budget:** Default `AI_MAX_INPUT_CHARS=10000` (~2,500 input tokens at ~4 chars/token) + ~400 system/claim prompt tokens = ~2,900 input tokens; default `AI_MAX_OUTPUT_TOKENS=800` (typical ~450 output tokens).
+  - **Estimated Cost per Uncached Call:** `(2,900 / 1,000,000 * \$0.037) + (450 / 1,000,000 * \$0.148)` = **~\$0.000174 (~0.017¢) per call** (max ~\$0.00023 at full 800 output tokens).
+  - **Monthly Usage Scenarios (with SHA-256 in-memory cache per Lambda container):**
+    - *Low / MVP (500 uncached analyses/month, ~50% cache hit rate on 1,000 requests):* **~\$0.09/month**.
+    - *Moderate (5,000 uncached analyses/month):* **~\$0.87/month**.
+  - **Known Limitations & Data Residency:** In-memory SHA-256 caching resets on Lambda cold starts and is bounded to 100 entries per container; character-count truncation (~4 chars/token) is an approximation, not an exact model tokenizer. If `apac.amazon.nova-micro-v1:0` (APAC cross-region inference) is configured, prompts and outputs may be routed to destination APAC regions (`ap-northeast-1`, `ap-northeast-2`, `ap-south-1`, `ap-southeast-1`, `ap-southeast-2`); use in-region `amazon.nova-micro-v1:0` for single-region `ap-southeast-1` residency.
 
 **Estimated Recurring Total (excluding AWS Free Tier on all other services):**
 - *With Cognito 10,000-MAU allowance:* **~\$0.90–\$1.20/month (`dev`)** and **~\$1.15–\$1.45/month (`prod` with PITR)**.

@@ -6,6 +6,7 @@ import {
 } from '../../shared/data/trulenseSelfAudit.ts';
 import type {
   ClaimCategory,
+  ClaimExtractionResponse,
   CompanyAnalysisResponse,
   CompanyScoreResponse,
   DemoCompany,
@@ -183,6 +184,78 @@ export async function fetchCompanyAnalysis(
   const { apiBaseUrl } = getEnvConfig();
   return fetchJsonWithTimeout<CompanyAnalysisResponse>(
     `${apiBaseUrl}/api/v1/companies/${encodeURIComponent(companyId)}/analysis`,
+  );
+}
+
+export async function extractClaimsFromPageContent(
+  company: DemoCompany,
+  input: { pageContent: string; sourceLabel: string },
+  source: DataSourceMode,
+): Promise<ClaimExtractionResponse> {
+  const trimmed = input.pageContent.trim();
+  if (source !== 'api') {
+    const sentences = trimmed
+      .split(/(?<=[.!?])\s+|\r?\n+/)
+      .map((s) => s.trim())
+      .filter((s) => s.length >= 16)
+      .slice(0, 5);
+
+    const classify = (text: string): ClaimCategory => {
+      const lower = text.toLowerCase();
+      if (/price|fee|bill|cost|refund|charge|plan|\$/i.test(lower)) return 'pricing';
+      if (/cancel|terminate|downgrade|lock-in|notice|contract/i.test(lower)) return 'cancellation';
+      if (/privacy|data|encrypt|gdpr|pii|share|sell/i.test(lower)) return 'privacy';
+      if (/support|chat|ticket|24\/7|response|sla/i.test(lower)) return 'support';
+      return 'reliability';
+    };
+
+    return {
+      status: 'available',
+      companyId: company.id,
+      companyName: company.name,
+      extraction: {
+        provider: 'mock-local',
+        modelId: 'mock-phase2-v1',
+        promptVersion: 'v1.0.0-mock-extract',
+        companyId: company.id,
+        sourceLabel: input.sourceLabel,
+        aiGenerated: true,
+        requiresHumanVerification: true,
+        extractedClaims: sentences.map((s) => ({
+          category: classify(s),
+          claimText: s.slice(0, 280),
+          sourceSection: input.sourceLabel,
+          confidenceNote: 'Demo / mock extraction; requires verified evidence.',
+        })),
+        uncertaintyNotes: [
+          'Demo mode uses local mock claim extraction; live Amazon Bedrock is not called.',
+        ],
+        injectionFlagged: false,
+        inputHash: 'demo-local-preview',
+        cached: false,
+        inputTruncated: trimmed.length > 10_000,
+      },
+    };
+  }
+
+  const { apiBaseUrl } = getEnvConfig();
+  const token = await ensureValidAccessToken();
+  const headers: Record<string, string> = {
+    'Content-Type': 'application/json',
+  };
+  if (token) {
+    headers.Authorization = `Bearer ${token}`;
+  }
+  return fetchJsonWithTimeout<ClaimExtractionResponse>(
+    `${apiBaseUrl}/api/v1/companies/${encodeURIComponent(company.id)}/extract-claims`,
+    {
+      method: 'POST',
+      headers,
+      body: JSON.stringify({
+        pageContent: trimmed,
+        sourceLabel: input.sourceLabel,
+      }),
+    },
   );
 }
 

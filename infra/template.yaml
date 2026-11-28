@@ -16,6 +16,20 @@ Parameters:
   BedrockModelId:
     Type: String
     Default: amazon.nova-micro-v1:0
+  EnableBedrock:
+    Type: String
+    Default: 'false'
+    AllowedValues: ['true', 'false']
+    Description: Explicitly enable live Amazon Bedrock InvokeModel calls (disabled by default).
+  BedrockRegion:
+    Type: String
+    Default: ap-southeast-1
+  AiMaxInputChars:
+    Type: Number
+    Default: 10000
+  AiMaxOutputTokens:
+    Type: Number
+    Default: 800
   BudgetAlertEmail:
     Type: String
     Default: ''
@@ -24,6 +38,7 @@ Parameters:
 Conditions:
   IsProd: !Equals [!Ref EnvironmentName, prod]
   HasBudgetEmail: !Not [!Equals [!Ref BudgetAlertEmail, '']]
+  IsBedrockEnabled: !Equals [!Ref EnableBedrock, 'true']
 
 Globals:
   Function:
@@ -154,6 +169,14 @@ Resources:
       FunctionName: !Sub trulense-read-companies-${EnvironmentName}
       CodeUri: ../
       Handler: server/infrastructure/aws/readHandler.handler
+      Environment:
+        Variables:
+          ENABLE_BEDROCK: !Ref EnableBedrock
+          AI_PROVIDER: !If [IsBedrockEnabled, bedrock, mock]
+          BEDROCK_MODEL_ID: !Ref BedrockModelId
+          BEDROCK_REGION: !Ref BedrockRegion
+          AI_MAX_INPUT_CHARS: !Ref AiMaxInputChars
+          AI_MAX_OUTPUT_TOKENS: !Ref AiMaxOutputTokens
       Policies:
         - Version: '2012-10-17'
           Statement:
@@ -164,6 +187,20 @@ Resources:
               Resource:
                 - !GetAtt TruLenseCoreTable.Arn
                 - !Sub ${TruLenseCoreTable.Arn}/index/GSI1
+            - !If
+              - IsBedrockEnabled
+              - Sid: AllowScopedBedrockNovaMicro
+                Effect: Allow
+                Action:
+                  - bedrock:InvokeModel
+                Resource:
+                  - !Sub arn:aws:bedrock:${BedrockRegion}::foundation-model/amazon.nova-micro-v1:0
+                  - !Sub arn:aws:bedrock:${AWS::Region}:${AWS::AccountId}:inference-profile/apac.amazon.nova-micro-v1:0
+                  - arn:aws:bedrock:ap-northeast-1::foundation-model/amazon.nova-micro-v1:0
+                  - arn:aws:bedrock:ap-northeast-2::foundation-model/amazon.nova-micro-v1:0
+                  - arn:aws:bedrock:ap-south-1::foundation-model/amazon.nova-micro-v1:0
+                  - arn:aws:bedrock:ap-southeast-2::foundation-model/amazon.nova-micro-v1:0
+              - !Ref AWS::NoValue
       Events:
         ListCompanies:
           Type: HttpApi
@@ -195,6 +232,14 @@ Resources:
             ApiId: !Ref TruLenseHttpApi
             Path: /api/v1/companies/{companyId}/analysis
             Method: GET
+        ExtractClaims:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref TruLenseHttpApi
+            Path: /api/v1/companies/{companyId}/extract-claims
+            Method: POST
+            Auth:
+              Authorizer: CognitoAuthorizer
     Metadata:
       BuildMethod: esbuild
       BuildProperties:
