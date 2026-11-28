@@ -20,34 +20,19 @@ let write_functions = Resources.*[
   Type == 'AWS::Serverless::Function'
   Properties.Handler == /submitHandler|moderationHandler/
 ]
+let reserved_concurrency_param = Parameters.EnableReservedConcurrency
 
 rule wa_rel05_bp02_write_lambda_reserved_concurrency when %write_functions !empty {
-  when Parameters.EnableReservedConcurrency exists
-       Parameters.EnableReservedConcurrency.Default == 'false' {
-    %write_functions[*] {
-      Properties.ReservedConcurrentExecutions not exists or
-      Properties.ReservedConcurrentExecutions['Fn::If'][0] == 'UseReservedConcurrency'
-    }
-  }
-  when Parameters.EnableReservedConcurrency not exists {
-    %write_functions[*] {
-      Properties.ReservedConcurrentExecutions exists <<WA REL05-BP02 (Concurrency & Cost Guardrail): Write/moderation Lambdas must set ReservedConcurrentExecutions.>>
+  %write_functions[*] {
+    Properties.ReservedConcurrentExecutions exists <<WA REL05-BP02 (Concurrency & Cost Guardrail): Write/moderation Lambdas must configure ReservedConcurrentExecutions.>>
+    when Properties.ReservedConcurrentExecutions is_int {
       Properties.ReservedConcurrentExecutions >= 1 <<WA REL05-BP02 (Concurrency & Cost Guardrail): ReservedConcurrentExecutions must be >= 1.>>
       Properties.ReservedConcurrentExecutions <= 10 <<WA REL05-BP02 (Concurrency & Cost Guardrail): ReservedConcurrentExecutions must be <= 10 to prevent runaway invocations.>>
     }
-  }
-  when Parameters.EnableReservedConcurrency exists
-       Parameters.EnableReservedConcurrency.Default == 'true' {
-    %write_functions[*] {
-      Properties.ReservedConcurrentExecutions exists <<WA REL05-BP02 (Concurrency & Cost Guardrail): Write/moderation Lambdas must configure ReservedConcurrentExecutions.>>
-      when Properties.ReservedConcurrentExecutions is_int {
-        Properties.ReservedConcurrentExecutions >= 1 <<WA REL05-BP02 (Concurrency & Cost Guardrail): ReservedConcurrentExecutions must be >= 1.>>
-        Properties.ReservedConcurrentExecutions <= 10 <<WA REL05-BP02 (Concurrency & Cost Guardrail): ReservedConcurrentExecutions must be <= 10 to prevent runaway invocations.>>
-      }
-      when Properties.ReservedConcurrentExecutions is_struct {
-        Properties.ReservedConcurrentExecutions['Fn::If'][0] == 'UseReservedConcurrency' <<WA REL05-BP02 (Concurrency & Cost Guardrail): Conditional ReservedConcurrentExecutions must use UseReservedConcurrency.>>
-        Properties.ReservedConcurrentExecutions['Fn::If'][2].Ref == 'AWS::NoValue' <<WA REL05-BP02 (Concurrency & Cost Guardrail): Disabled concurrency branch must omit property via AWS::NoValue.>>
-      }
+    when Properties.ReservedConcurrentExecutions is_struct {
+      %reserved_concurrency_param exists <<WA REL05-BP02 (Concurrency & Cost Guardrail): Conditional ReservedConcurrentExecutions requires EnableReservedConcurrency parameter.>>
+      Properties.ReservedConcurrentExecutions['Fn::If'][0] == 'UseReservedConcurrency' <<WA REL05-BP02 (Concurrency & Cost Guardrail): Conditional ReservedConcurrentExecutions must use UseReservedConcurrency.>>
+      Properties.ReservedConcurrentExecutions['Fn::If'][2].Ref == 'AWS::NoValue' <<WA REL05-BP02 (Concurrency & Cost Guardrail): Disabled concurrency branch must omit property via AWS::NoValue.>>
     }
   }
 }
