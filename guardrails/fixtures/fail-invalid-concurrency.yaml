@@ -1,6 +1,6 @@
 AWSTemplateFormatVersion: '2010-09-09'
 Transform: AWS::Serverless-2016-10-31
-Description: Negative fixture violating REL05-BP02 (invalid ReservedConcurrentExecutions: 0 on SubmitEvidenceFunction).
+Description: "Negative fixture violating REL05-BP02 (invalid ReservedConcurrentExecutions=0 on SubmitEvidenceFunction)."
 Globals:
   Function:
     Tags:
