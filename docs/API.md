@@ -26,6 +26,12 @@ Retrieves evidence records for a company, preserving `provenance` (`demo_seed` |
 Computes and returns the deterministic Promise Gap Score (`v1.0.0-demo`), category breakdown, and disclaimer.
 - **200 OK:** `{ "data": CompanyScoreResponse }`
 
+### `GET /api/v1/companies/:companyId/analysis`
+Runs `AIAnalyzer` (locally `MockAiAnalyzer`) against the company's bounded evidence records and validates output through `validateAIAnalysisOutput` (rejecting numeric scores and hallucinated evidence IDs). Never alters deterministic scores.
+- **200 OK:** `{ "data": { "status": "available" | "empty" | "unavailable", "companyId": string, "companyName": string, "evidenceCount": number, "analysis": AIAnalysisResult | null, "reason"?: string } }`
+- **404 Not Found:** `{ "error": { "code": "NOT_FOUND", "message": "..." } }`
+- **502 / 503:** `{ "error": { "code": "AI_ANALYSIS_INVALID" | "AI_UNAVAILABLE", "message": "..." } }` (never leaks prompt contents or internal stack traces)
+
 ### `POST /api/v1/evidence`
 Submits new evidence. Passes through `requireContributorAuth` (open in `local-demo`, requires `Authorization: Bearer <token>` when `AUTH_MODE=cognito`).
 - **Headers:** `Content-Type: application/json` (max payload `16 KB`)

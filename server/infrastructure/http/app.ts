@@ -158,6 +158,14 @@ export function createApp(deps: AppDependencies) {
         return;
       }
 
+      const companyAnalysisMatch = pathname.match(/^\/api\/v1\/companies\/([^/]+)\/analysis$/);
+      if (method === 'GET' && companyAnalysisMatch) {
+        const companyId = decodeURIComponent(companyAnalysisMatch[1]);
+        const analysis = await deps.companyService.getCompanyAnalysis(companyId);
+        sendJson(res, 200, { data: analysis });
+        return;
+      }
+
       const companyProfileMatch = pathname.match(/^\/api\/v1\/companies\/([^/]+)$/);
       if (method === 'GET' && companyProfileMatch) {
         const companyId = decodeURIComponent(companyProfileMatch[1]);

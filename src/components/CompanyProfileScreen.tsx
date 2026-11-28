@@ -1,7 +1,10 @@
 import { useMemo, useRef, useState } from 'react';
+import type { DataSourceMode } from '../services/companyService';
 import type {
   AlignmentStatus,
   ClaimCategory,
+  CompanyAnalysisResponse,
+  CompanyScoreResponse,
   DemoCompany,
   EvidenceRecord,
 } from '../types/trulense';
@@ -20,12 +23,32 @@ import {
 import { SourceDrawer } from './SourceDrawer';
 import { VerdictBadge } from './VerdictBadge';
 
+export interface CompanyAnalysisState {
+  status: 'idle' | 'loading' | 'loaded' | 'error';
+  data: CompanyAnalysisResponse | null;
+  error?: string;
+}
+
 interface CompanyProfileScreenProps {
   company: DemoCompany;
   evidenceRecords: EvidenceRecord[];
   isLoading: boolean;
+  dataSource?: DataSourceMode;
+  apiScore?: CompanyScoreResponse | null;
+  analysisState?: CompanyAnalysisState;
+  evidenceError?: string | null;
   onOpenCompare: () => void;
   onOpenSubmissionModal: () => void;
+}
+
+function getDatasetBadgeLabel(dataSource: DataSourceMode, isDemoData: boolean): string {
+  if (dataSource === 'api') {
+    return isDemoData ? 'API-backed (seeded demo)' : 'API-backed data';
+  }
+  if (dataSource === 'demo-fallback') {
+    return 'Demo fallback';
+  }
+  return 'Demo dataset';
 }
 
 function getOverallVerdictStatus(gapScore: number): AlignmentStatus {
@@ -38,6 +61,10 @@ export function CompanyProfileScreen({
   company,
   evidenceRecords,
   isLoading,
+  dataSource = 'demo',
+  apiScore,
+  analysisState,
+  evidenceError,
   onOpenCompare,
   onOpenSubmissionModal,
 }: CompanyProfileScreenProps) {
@@ -48,8 +75,11 @@ export function CompanyProfileScreen({
   const carouselRef = useRef<HTMLDivElement>(null);
 
   const score = useMemo(
-    () => calculatePromiseGapScore(company.claims, company.evidenceSampleSize),
-    [company.claims, company.evidenceSampleSize],
+    () =>
+      dataSource === 'api' && apiScore
+        ? apiScore.score
+        : calculatePromiseGapScore(company.claims, company.evidenceSampleSize),
+    [apiScore, company.claims, company.evidenceSampleSize, dataSource],
   );
 
   const availableCategories = useMemo(() => {
@@ -167,8 +197,11 @@ export function CompanyProfileScreen({
               <span className="text-[#1D4ED8]">{company.industry}</span>
               <span aria-hidden="true">·</span>
               <span>{company.lastUpdatedLabel}</span>
-              <span className="rounded-full border border-slate-200 bg-slate-100 px-2.5 py-0.5 text-[11px] font-medium normal-case text-slate-600">
-                Demo dataset
+              <span
+                data-testid="company-dataset-badge"
+                className="rounded-full border border-slate-200 bg-slate-100 px-2.5 py-0.5 text-[11px] font-medium normal-case text-slate-600"
+              >
+                {getDatasetBadgeLabel(dataSource, company.isDemoData)}
               </span>
             </div>
             <h1 className="font-story mt-2 text-3xl font-bold tracking-tight text-[#0F172A] sm:text-4xl">
@@ -224,12 +257,91 @@ export function CompanyProfileScreen({
           </div>
         )}
 
-        {/* Structured Evidence Synthesis with Clickable Inline Source Chips */}
+        {/* Structured Evidence Synthesis / AI Analysis */}
         <div className="mt-5 rounded-md border-l-2 border-[#1D4ED8] bg-[#F4F6F9] p-4 text-xs text-[#0F172A]">
-          <p className="font-semibold tracking-wide text-[#1D4ED8] uppercase">
-            Structured Evidence Synthesis (Demo Preview)
-          </p>
-          <p className="mt-1.5 text-sm leading-relaxed text-[#0F172A]">{company.aiSummaryNote}</p>
+          {dataSource === 'api' ? (
+            analysisState?.status === 'loading' ? (
+              <p className="text-xs font-medium text-[#475569]">Loading AI evidence analysis...</p>
+            ) : analysisState?.status === 'error' ? (
+              <div>
+                <p className="font-semibold tracking-wide text-[#B91C1C] uppercase">
+                  AI Analysis Unavailable
+                </p>
+                <p className="mt-1 text-xs text-[#475569]">
+                  {analysisState.error ??
+                    'AI analysis could not be retrieved. Deterministic scores and evidence remain available.'}
+                </p>
+              </div>
+            ) : analysisState?.data?.status === 'available' && analysisState.data.analysis ? (
+              <div data-testid="live-ai-analysis">
+                <p className="font-semibold tracking-wide text-[#1D4ED8] uppercase">
+                  Structured Evidence Analysis ({analysisState.data.analysis.provider})
+                </p>
+                <p className="mt-1.5 text-sm leading-relaxed text-[#0F172A]">
+                  {analysisState.data.analysis.summaryNote}
+                </p>
+
+                <div className="mt-3 grid gap-3 sm:grid-cols-2">
+                  <div>
+                    <p className="font-semibold text-[#0F766E]">Positive patterns</p>
+                    {analysisState.data.analysis.positiveThemes.length > 0 ? (
+                      <ul className="mt-1 list-disc space-y-0.5 pl-4 text-[#0F172A]">
+                        {analysisState.data.analysis.positiveThemes.map((theme) => (
+                          <li key={theme}>{theme}</li>
+                        ))}
+                      </ul>
+                    ) : (
+                      <p className="mt-1 text-[#475569]">None identified.</p>
+                    )}
+                  </div>
+                  <div>
+                    <p className="font-semibold text-[#B91C1C]">Negative patterns</p>
+                    {analysisState.data.analysis.negativeThemes.length > 0 ? (
+                      <ul className="mt-1 list-disc space-y-0.5 pl-4 text-[#0F172A]">
+                        {analysisState.data.analysis.negativeThemes.map((theme) => (
+                          <li key={theme}>{theme}</li>
+                        ))}
+                      </ul>
+                    ) : (
+                      <p className="mt-1 text-[#475569]">None identified.</p>
+                    )}
+                  </div>
+                </div>
+
+                {analysisState.data.analysis.claimAssessments.length > 0 && (
+                  <p className="mt-2.5 text-xs text-[#475569]">
+                    Evidence-linked themes:{' '}
+                    {analysisState.data.analysis.claimAssessments.length} audited claim dimensions
+                    mapped to {analysisState.data.evidenceCount} evidence records.
+                  </p>
+                )}
+
+                {analysisState.data.analysis.uncertaintyNotes.length > 0 && (
+                  <p className="mt-2 text-xs text-[#475569]">
+                    <strong>Uncertainty &amp; limitations:</strong>{' '}
+                    {analysisState.data.analysis.uncertaintyNotes.join(' ')}
+                  </p>
+                )}
+              </div>
+            ) : (
+              <div>
+                <p className="font-semibold tracking-wide text-[#475569] uppercase">
+                  AI Analysis {analysisState?.data?.status === 'empty' ? 'Empty' : 'Unavailable'}
+                </p>
+                <p className="mt-1 text-xs text-[#475569]">
+                  {analysisState?.data?.reason ??
+                    'AI analysis is currently unavailable for this company.'}
+                </p>
+              </div>
+            )
+          ) : (
+            <>
+              <p className="font-semibold tracking-wide text-[#1D4ED8] uppercase">
+                Structured Evidence Synthesis (Demo Preview)
+              </p>
+              <p className="mt-1.5 text-sm leading-relaxed text-[#0F172A]">{company.aiSummaryNote}</p>
+            </>
+          )}
           <div className="mt-3 flex flex-wrap items-center gap-2">
             <span className="text-xs font-medium text-[#475569]">Sources cited:</span>
             {company.claims.slice(0, 3).map((claim) => (
@@ -243,6 +355,16 @@ export function CompanyProfileScreen({
           </div>
         </div>
       </div>
+
+      {evidenceError && (
+        <div
+          role="alert"
+          className="rounded-md border border-[#DC2626]/35 bg-[#DC2626]/10 px-4 py-3 text-xs font-medium text-[#B91C1C]"
+        >
+          Live evidence could not be loaded from the API ({evidenceError}). Demo evidence was not
+          substituted.
+        </div>
+      )}
 
       {/* Balanced Counter-View (Mineral Mist band + peek on mobile) */}
       <div className="rounded-md border border-[#E2E8F0] bg-[#F4F6F9] p-5 sm:p-6">
@@ -261,6 +383,12 @@ export function CompanyProfileScreen({
                 <p className="mt-1.5 text-xs leading-relaxed text-[#475569]">
                   &ldquo;{topPositive.description}&rdquo;
                 </p>
+                <p className="mt-2 text-[11px] text-[#475569]">
+                  Source:{' '}
+                  {topPositive.provenance === 'user_submitted'
+                    ? 'User-submitted evidence'
+                    : 'Demo seed'}
+                </p>
               </>
             ) : (
               <p className="mt-3 text-xs text-[#475569]">No positive reports recorded yet.</p>
@@ -277,6 +405,12 @@ export function CompanyProfileScreen({
                 <p className="mt-3 text-sm font-semibold text-[#0F172A]">{topNegative.title}</p>
                 <p className="mt-1.5 text-xs leading-relaxed text-[#475569]">
                   &ldquo;{topNegative.description}&rdquo;
+                </p>
+                <p className="mt-2 text-[11px] text-[#475569]">
+                  Source:{' '}
+                  {topNegative.provenance === 'user_submitted'
+                    ? 'User-submitted evidence'
+                    : 'Demo seed'}
                 </p>
               </>
             ) : (

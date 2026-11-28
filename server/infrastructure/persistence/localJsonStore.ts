@@ -1,12 +1,20 @@
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, renameSync, unlinkSync, writeFileSync } from 'node:fs';
 import { dirname } from 'node:path';
 import { DEMO_COMPANIES } from '../../../shared/data/demoCompanies.ts';
 import type { DemoCompany, EvidenceRecord } from '../../../shared/domain/types.ts';
+import { ConflictError } from '../../domain/errors.ts';
 import type { CompanyRepository, EvidenceRepository } from '../../domain/repositories.ts';
 
 interface PersistedState {
   companies: DemoCompany[];
   evidence: EvidenceRecord[];
+}
+
+export class LocalStorePersistenceError extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = 'LocalStorePersistenceError';
+  }
 }
 
 function seedEvidenceFromCompanies(companies: DemoCompany[]): EvidenceRecord[] {
@@ -44,8 +52,8 @@ function createInitialState(): PersistedState {
 }
 
 /**
- * Lightweight local persistence adapter (in-memory with optional JSON file backing).
- * Designed to be replaced by a DynamoDB adapter in Phase 3+ without modifying domain/application logic.
+ * Lightweight local persistence adapter (in-memory with optional atomic JSON file backing).
+ * Preserved for local development; DynamoDBRepository is used in AWS Lambda.
  */
 export class LocalJsonStore implements CompanyRepository, EvidenceRepository {
   private readonly filePath: string | null;
@@ -57,24 +65,70 @@ export class LocalJsonStore implements CompanyRepository, EvidenceRepository {
   }
 
   private loadState(): PersistedState {
-    if (this.filePath && existsSync(this.filePath)) {
-      try {
-        const raw = readFileSync(this.filePath, 'utf8');
-        const parsed = JSON.parse(raw) as PersistedState;
-        if (Array.isArray(parsed.companies) && Array.isArray(parsed.evidence)) {
-          return parsed;
-        }
-      } catch {
-        // Fall back to clean seed if local file is corrupted
-      }
+    if (!this.filePath || !existsSync(this.filePath)) {
+      return createInitialState();
     }
-    return createInitialState();
+
+    let raw: string;
+    try {
+      raw = readFileSync(this.filePath, 'utf8');
+    } catch (error) {
+      throw new LocalStorePersistenceError(
+        `Failed to read local store file "${this.filePath}": ${
+          error instanceof Error ? error.message : String(error)
+        }`,
+      );
+    }
+
+    let parsed: unknown;
+    try {
+      parsed = JSON.parse(raw);
+    } catch {
+      throw new LocalStorePersistenceError(
+        `Local store file "${this.filePath}" contains malformed JSON. Refusing to overwrite existing data.`,
+      );
+    }
+
+    if (
+      !parsed ||
+      typeof parsed !== 'object' ||
+      !Array.isArray((parsed as PersistedState).companies) ||
+      !Array.isArray((parsed as PersistedState).evidence)
+    ) {
+      throw new LocalStorePersistenceError(
+        `Local store file "${this.filePath}" has invalid schema (expected companies and evidence arrays).`,
+      );
+    }
+
+    return parsed as PersistedState;
   }
 
   private persist(): void {
     if (!this.filePath) return;
-    mkdirSync(dirname(this.filePath), { recursive: true });
-    writeFileSync(this.filePath, JSON.stringify(this.state, null, 2), 'utf8');
+
+    const dir = dirname(this.filePath);
+    mkdirSync(dir, { recursive: true });
+
+    const tmpPath = `${this.filePath}.${process.pid}.${Date.now()}.tmp`;
+    const serialized = JSON.stringify(this.state, null, 2);
+
+    try {
+      writeFileSync(tmpPath, serialized, 'utf8');
+      renameSync(tmpPath, this.filePath);
+    } catch (error) {
+      if (existsSync(tmpPath)) {
+        try {
+          unlinkSync(tmpPath);
+        } catch {
+          // Best-effort cleanup of temp file
+        }
+      }
+      throw new LocalStorePersistenceError(
+        `Failed to persist local store file "${this.filePath}": ${
+          error instanceof Error ? error.message : String(error)
+        }`,
+      );
+    }
   }
 
   async list(searchQuery?: string): Promise<DemoCompany[]> {
@@ -124,6 +178,18 @@ export class LocalJsonStore implements CompanyRepository, EvidenceRepository {
   }
 
   async save(record: EvidenceRecord): Promise<EvidenceRecord> {
+    if (record.contentHash) {
+      const duplicate = this.state.evidence.find(
+        (item) =>
+          item.companyId === record.companyId && item.contentHash === record.contentHash,
+      );
+      if (duplicate) {
+        throw new ConflictError(
+          'Duplicate evidence submission: an identical record already exists for this company and category.',
+        );
+      }
+    }
+
     this.state.evidence.unshift(structuredClone(record));
     this.persist();
     return structuredClone(record);

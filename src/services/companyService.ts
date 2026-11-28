@@ -1,15 +1,29 @@
 import { getEnvConfig } from '../config/env';
 import { DEMO_COMPANIES } from '../data/demoCompanies';
-import { ensureValidAccessToken } from './authService';
 import type {
   ClaimCategory,
+  CompanyAnalysisResponse,
+  CompanyScoreResponse,
   DemoCompany,
   EvidenceRecord,
   EvidenceType,
   SentimentPolarity,
 } from '../types/trulense';
+import { ensureValidAccessToken } from './authService';
 
 export type DataSourceMode = 'api' | 'demo' | 'demo-fallback';
+
+export class ApiError extends Error {
+  readonly status: number;
+  readonly code?: string;
+
+  constructor(status: number, message: string, code?: string) {
+    super(message);
+    this.name = 'ApiError';
+    this.status = status;
+    this.code = code;
+  }
+}
 
 export interface CompaniesLoadResult {
   companies: DemoCompany[];
@@ -54,12 +68,25 @@ async function fetchJsonWithTimeout<T>(url: string, init?: RequestInit): Promise
   const timeout = window.setTimeout(() => controller.abort(), 4000);
   try {
     const response = await fetch(url, { ...init, signal: controller.signal });
-    const body = (await response.json()) as { data?: T; error?: { message?: string } };
+    let body: { data?: T; error?: { code?: string; message?: string } } = {};
+    try {
+      body = (await response.json()) as typeof body;
+    } catch {
+      if (!response.ok) {
+        throw new ApiError(response.status, `API request failed (${response.status})`);
+      }
+      throw new ApiError(response.status, 'Unexpected non-JSON API response.');
+    }
+
     if (!response.ok) {
-      throw new Error(body.error?.message ?? `API request failed (${response.status})`);
+      throw new ApiError(
+        response.status,
+        body.error?.message ?? `API request failed (${response.status})`,
+        body.error?.code,
+      );
     }
     if (body.data === undefined) {
-      throw new Error('Unexpected API response format.');
+      throw new ApiError(response.status, 'Unexpected API response format.');
     }
     return body.data;
   } finally {
@@ -93,11 +120,12 @@ export async function fetchCompanies(): Promise<CompaniesLoadResult> {
       };
     }
     return { companies, source: 'api' };
-  } catch {
+  } catch (err) {
+    const reason = err instanceof Error ? err.message : 'Backend API unreachable.';
     return {
       companies: DEMO_COMPANIES,
       source: 'demo-fallback',
-      notice: 'Local API is unreachable; running in graceful demo fallback mode.',
+      notice: `API unavailable (${reason}); showing offline demo fallback dataset.`,
     };
   }
 }
@@ -111,13 +139,44 @@ export async function fetchCompanyEvidence(
   }
 
   const { apiBaseUrl } = getEnvConfig();
-  try {
-    return await fetchJsonWithTimeout<EvidenceRecord[]>(
-      `${apiBaseUrl}/api/v1/companies/${encodeURIComponent(company.id)}/evidence`,
-    );
-  } catch {
-    return mapDemoInsightsToEvidence(company);
+  return fetchJsonWithTimeout<EvidenceRecord[]>(
+    `${apiBaseUrl}/api/v1/companies/${encodeURIComponent(company.id)}/evidence`,
+  );
+}
+
+export async function fetchCompanyScore(
+  companyId: string,
+  source: DataSourceMode,
+): Promise<CompanyScoreResponse | null> {
+  if (source !== 'api') {
+    return null;
   }
+
+  const { apiBaseUrl } = getEnvConfig();
+  return fetchJsonWithTimeout<CompanyScoreResponse>(
+    `${apiBaseUrl}/api/v1/companies/${encodeURIComponent(companyId)}/score`,
+  );
+}
+
+export async function fetchCompanyAnalysis(
+  companyId: string,
+  source: DataSourceMode,
+): Promise<CompanyAnalysisResponse> {
+  if (source !== 'api') {
+    return {
+      status: 'unavailable',
+      companyId,
+      companyName: '',
+      evidenceCount: 0,
+      analysis: null,
+      reason: 'Live AI analysis endpoint is active only in API mode.',
+    };
+  }
+
+  const { apiBaseUrl } = getEnvConfig();
+  return fetchJsonWithTimeout<CompanyAnalysisResponse>(
+    `${apiBaseUrl}/api/v1/companies/${encodeURIComponent(companyId)}/analysis`,
+  );
 }
 
 export async function submitEvidenceToBackend(

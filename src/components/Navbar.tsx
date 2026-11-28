@@ -1,3 +1,4 @@
+import type { DataSourceMode } from '../services/companyService';
 import { UI_BUTTON_SECONDARY } from '../styles/tokens';
 
 export type ActiveScreen = 'search' | 'profile' | 'compare';
@@ -6,7 +7,18 @@ interface NavbarProps {
   activeScreen: ActiveScreen;
   onNavigate: (screen: ActiveScreen) => void;
   onOpenSubmissionModal: () => void;
+  dataSource?: DataSourceMode;
+  cognitoEnabled?: boolean;
+  isAuthenticated?: boolean;
+  onSignIn?: () => void;
+  onSignOut?: () => void;
 }
+
+const SOURCE_BADGE_LABELS: Record<DataSourceMode, string> = {
+  api: 'Live API',
+  demo: 'Demo data',
+  'demo-fallback': 'Demo fallback',
+};
 
 const FLOW_STEPS: Array<{ id: ActiveScreen; step: number; label: string }> = [
   { id: 'search', step: 1, label: 'Search' },
@@ -14,7 +26,16 @@ const FLOW_STEPS: Array<{ id: ActiveScreen; step: number; label: string }> = [
   { id: 'compare', step: 3, label: 'Compare' },
 ];
 
-export function Navbar({ activeScreen, onNavigate, onOpenSubmissionModal }: NavbarProps) {
+export function Navbar({
+  activeScreen,
+  onNavigate,
+  onOpenSubmissionModal,
+  dataSource = 'demo',
+  cognitoEnabled = false,
+  isAuthenticated = false,
+  onSignIn,
+  onSignOut,
+}: NavbarProps) {
   const activeStepIndex = FLOW_STEPS.findIndex((s) => s.id === activeScreen);
 
   return (
@@ -28,8 +49,11 @@ export function Navbar({ activeScreen, onNavigate, onOpenSubmissionModal }: Navb
           >
             tru<span className="text-[#1D4ED8]">lense</span>
           </button>
-          <span className="border-l border-[#E2E8F0] pl-3 text-xs font-medium text-[#475569]">
-            Demo data
+          <span
+            data-testid="navbar-data-source"
+            className="border-l border-[#E2E8F0] pl-3 text-xs font-medium text-[#475569]"
+          >
+            {SOURCE_BADGE_LABELS[dataSource]}
           </span>
         </div>
 
@@ -76,13 +100,39 @@ export function Navbar({ activeScreen, onNavigate, onOpenSubmissionModal }: Navb
           })}
         </nav>
 
-        <button
-          type="button"
-          onClick={onOpenSubmissionModal}
-          className={`${UI_BUTTON_SECONDARY} hidden md:inline-flex`}
-        >
-          Submit evidence
-        </button>
+        <div className="flex items-center gap-2">
+          {cognitoEnabled &&
+            (isAuthenticated ? (
+              <div className="flex items-center gap-2">
+                <span className="hidden rounded-full bg-[#0D9488]/10 px-2.5 py-1 text-xs font-semibold text-[#0F766E] sm:inline-block">
+                  Signed in
+                </span>
+                <button
+                  type="button"
+                  onClick={onSignOut}
+                  className="tl-spring-btn min-h-10 rounded-md border border-[#E2E8F0] bg-white px-3 py-1.5 text-xs font-semibold text-[#475569] hover:border-[#1D4ED8] hover:text-[#0F172A]"
+                >
+                  Sign out
+                </button>
+              </div>
+            ) : (
+              <button
+                type="button"
+                onClick={onSignIn}
+                className="tl-spring-btn min-h-10 rounded-md border border-[#1D4ED8] bg-white px-3 py-1.5 text-xs font-semibold text-[#1D4ED8] hover:bg-[#F4F6F9]"
+              >
+                Sign in
+              </button>
+            ))}
+
+          <button
+            type="button"
+            onClick={onOpenSubmissionModal}
+            className={`${UI_BUTTON_SECONDARY} hidden md:inline-flex`}
+          >
+            Submit evidence
+          </button>
+        </div>
       </div>
     </header>
   );

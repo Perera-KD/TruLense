@@ -1,4 +1,5 @@
-import { useEffect, useRef, useState } from 'react';
+import { useRef, useState } from 'react';
+import { useDialogFocusTrap } from '../hooks/useDialogFocusTrap';
 import { sanitizeExternalUrl } from '../utils/urlSanitizer';
 import { CLAIM_CATEGORY_LABELS, UI_BUTTON_PRIMARY, UI_BUTTON_SECONDARY } from '../styles/tokens';
 import type {
@@ -7,7 +8,11 @@ import type {
   EvidenceType,
   SentimentPolarity,
 } from '../types/trulense';
-import type { SubmitEvidencePayload, SubmitEvidenceResult } from '../services/companyService';
+import {
+  ApiError,
+  type SubmitEvidencePayload,
+  type SubmitEvidenceResult,
+} from '../services/companyService';
 import {
   ShapeAlertCircleIcon,
   ShapeCheckIcon,
@@ -19,6 +24,9 @@ interface SubmissionModalProps {
   isOpen: boolean;
   companies: DemoCompany[];
   defaultCompanyId: string;
+  cognitoEnabled?: boolean;
+  isAuthenticated?: boolean;
+  onSignIn?: () => void;
   onClose: () => void;
   onSubmitEvidence: (payload: SubmitEvidencePayload) => Promise<SubmitEvidenceResult>;
 }
@@ -29,13 +37,22 @@ interface FormErrors {
   summary?: string;
 }
 
-export function SubmissionModal({
+export function SubmissionModal(props: SubmissionModalProps) {
+  if (!props.isOpen) return null;
+  return <SubmissionModalDialog {...props} />;
+}
+
+function SubmissionModalDialog({
   isOpen,
   companies,
   defaultCompanyId,
+  cognitoEnabled = false,
+  isAuthenticated = false,
+  onSignIn,
   onClose,
   onSubmitEvidence,
 }: SubmissionModalProps) {
+  const dialogRef = useRef<HTMLDivElement>(null);
   const closeButtonRef = useRef<HTMLButtonElement>(null);
   const [companyId, setCompanyId] = useState(defaultCompanyId);
   const [category, setCategory] = useState<ClaimCategory>('pricing');
@@ -48,26 +65,16 @@ export function SubmissionModal({
     'idle',
   );
   const [serverError, setServerError] = useState<string | null>(null);
+  const [authRequiredError, setAuthRequiredError] = useState(false);
   const [lastResult, setLastResult] = useState<SubmitEvidenceResult | null>(null);
 
-  useEffect(() => {
-    if (!isOpen) return;
-
-    const previouslyFocused = document.activeElement as HTMLElement | null;
-    closeButtonRef.current?.focus();
-
-    const handleKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') {
-        onClose();
-      }
-    };
-
-    window.addEventListener('keydown', handleKeyDown);
-    return () => {
-      window.removeEventListener('keydown', handleKeyDown);
-      previouslyFocused?.focus();
-    };
-  }, [isOpen, onClose]);
+  useDialogFocusTrap({
+    isOpen,
+    dialogRef,
+    initialFocusRef: closeButtonRef,
+    onClose,
+    lockBodyScroll: true,
+  });
 
   if (!isOpen) return null;
 
@@ -83,8 +90,11 @@ export function SubmissionModal({
     const trimmedUrl = sourceUrl.trim();
     if (trimmedUrl.length > 0 && !sanitizeExternalUrl(trimmedUrl)) {
       next.sourceUrl = 'Provide a valid https:// source URL.';
-    } else if (evidenceType === 'advertised_claim' && !trimmedUrl) {
-      next.sourceUrl = 'Source URL (https://) is required for advertised claims.';
+    } else if (
+      (evidenceType === 'advertised_claim' || evidenceType === 'independent_report') &&
+      !trimmedUrl
+    ) {
+      next.sourceUrl = 'Source URL (https://) is required for claims and independent reports.';
     }
     if (summary.trim().length < 20) {
       next.summary = 'Provide at least 20 characters.';
@@ -95,6 +105,7 @@ export function SubmissionModal({
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setServerError(null);
+    setAuthRequiredError(false);
     const validationErrors = validate();
     setErrors(validationErrors);
 
@@ -116,7 +127,18 @@ export function SubmissionModal({
       setLastResult(result);
       setSubmitState('success');
     } catch (err) {
-      setServerError(err instanceof Error ? err.message : 'Submission failed.');
+      if (err instanceof ApiError && (err.status === 401 || err.status === 403)) {
+        setAuthRequiredError(true);
+        setServerError(
+          err.status === 401
+            ? 'Authentication required. Please sign in to submit evidence.'
+            : 'Access denied. Your account is not authorized for this action.',
+        );
+      } else if (err instanceof ApiError && err.status === 409) {
+        setServerError(err.message || 'Duplicate evidence submission already exists.');
+      } else {
+        setServerError(err instanceof Error ? err.message : 'Submission failed.');
+      }
       setSubmitState('error');
     }
   };
@@ -126,6 +148,7 @@ export function SubmissionModal({
     setSummary('');
     setErrors({});
     setServerError(null);
+    setAuthRequiredError(false);
     setLastResult(null);
     setSubmitState('idle');
   };
@@ -137,13 +160,15 @@ export function SubmissionModal({
     : 'https://example.com/pricing';
 
   return (
-    <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-[#0F172A]/65 p-4 backdrop-blur-[2px]"
-      role="dialog"
-      aria-modal="true"
-      aria-labelledby="submission-modal-title"
-    >
-      <div className="animate-tl-modal flex max-h-[85vh] w-full max-w-xl flex-col overflow-hidden rounded-lg bg-white shadow-2xl">
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-[#0F172A]/65 p-4 backdrop-blur-[2px]">
+      <div
+        ref={dialogRef}
+        tabIndex={-1}
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="submission-modal-title"
+        className="animate-tl-modal flex max-h-[85vh] w-full max-w-xl flex-col overflow-hidden rounded-lg bg-white shadow-2xl focus:outline-none"
+      >
         {/* 1) Header: Title, 1-line helper subtitle, and accessible close button */}
         <div className="flex items-start justify-between gap-4 border-b border-[#E2E8F0] px-6 py-5 sm:px-8">
           <div>
@@ -175,7 +200,7 @@ export function SubmissionModal({
                 <div>
                   <p className="font-semibold">
                     {lastResult.persistedToApi
-                      ? 'Evidence saved to local API'
+                      ? 'Evidence saved to API'
                       : 'Validation passed (Demo Preview)'}
                   </p>
                   <p className="mt-1 text-xs leading-relaxed">
@@ -207,10 +232,21 @@ export function SubmissionModal({
               {submitState === 'error' && (
                 <div
                   role="alert"
-                  className="flex items-center gap-2.5 rounded-md border border-[#DC2626]/35 bg-[#DC2626]/10 px-4 py-3 text-xs font-medium text-[#B91C1C]"
+                  className="flex flex-wrap items-center justify-between gap-2 rounded-md border border-[#DC2626]/35 bg-[#DC2626]/10 px-4 py-3 text-xs font-medium text-[#B91C1C]"
                 >
-                  <ShapeAlertCircleIcon className="h-4 w-4 shrink-0" />
-                  <span>{serverError ?? 'Please correct the highlighted fields below.'}</span>
+                  <div className="flex items-center gap-2.5">
+                    <ShapeAlertCircleIcon className="h-4 w-4 shrink-0" />
+                    <span>{serverError ?? 'Please correct the highlighted fields below.'}</span>
+                  </div>
+                  {authRequiredError && cognitoEnabled && !isAuthenticated && onSignIn && (
+                    <button
+                      type="button"
+                      onClick={onSignIn}
+                      className="rounded border border-[#B91C1C] bg-white px-2.5 py-1 text-xs font-semibold text-[#B91C1C] hover:bg-[#FEF2F2]"
+                    >
+                      Sign in
+                    </button>
+                  )}
                 </div>
               )}
 
@@ -276,6 +312,7 @@ export function SubmissionModal({
                         [
                           { id: 'customer_experience', label: 'What Actually Happened (Experience)' },
                           { id: 'advertised_claim', label: 'What Was Promised (Claim)' },
+                          { id: 'independent_report', label: 'Independent Report (URL required)' },
                         ] as const
                       ).map((opt) => (
                         <label
@@ -326,7 +363,9 @@ export function SubmissionModal({
                 >
                   {evidenceType === 'advertised_claim'
                     ? 'What was promised (quote or policy summary)'
-                    : 'What actually happened (avoid emails, phone numbers, or order IDs)'}
+                    : evidenceType === 'independent_report'
+                      ? 'Independent report findings (summary)'
+                      : 'What actually happened (avoid emails, phone numbers, or order IDs)'}
                 </label>
                 <textarea
                   id="sub-summary"

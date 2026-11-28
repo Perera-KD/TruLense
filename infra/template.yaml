@@ -182,6 +182,12 @@ Resources:
             ApiId: !Ref TruLenseHttpApi
             Path: /api/v1/companies/{companyId}/score
             Method: GET
+        GetAnalysis:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref TruLenseHttpApi
+            Path: /api/v1/companies/{companyId}/analysis
+            Method: GET
     Metadata:
       BuildMethod: esbuild
       BuildProperties:

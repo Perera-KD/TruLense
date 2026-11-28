@@ -1,5 +1,6 @@
-import { useEffect, useRef } from 'react';
+import { useRef } from 'react';
 import { createPortal } from 'react-dom';
+import { useDialogFocusTrap } from '../hooks/useDialogFocusTrap';
 import type { DemoCompany, DeterministicScoreResult, EvidenceRecord } from '../types/trulense';
 import { CLAIM_CATEGORY_LABELS } from '../styles/tokens';
 import { ConfidenceIndicator } from './ConfidenceIndicator';
@@ -30,25 +31,16 @@ export function SourceDrawer({
   onSelectClaim,
   onClose,
 }: SourceDrawerProps) {
+  const dialogRef = useRef<HTMLDivElement>(null);
   const closeRef = useRef<HTMLButtonElement>(null);
 
-  useEffect(() => {
-    if (!isOpen) return;
-    const prev = document.activeElement as HTMLElement | null;
-    const prevOverflow = document.body.style.overflow;
-    document.body.style.overflow = 'hidden';
-    closeRef.current?.focus({ preventScroll: true });
-
-    const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') onClose();
-    };
-    window.addEventListener('keydown', onKeyDown);
-    return () => {
-      document.body.style.overflow = prevOverflow;
-      window.removeEventListener('keydown', onKeyDown);
-      prev?.focus({ preventScroll: true });
-    };
-  }, [isOpen, onClose]);
+  useDialogFocusTrap({
+    isOpen,
+    dialogRef,
+    initialFocusRef: closeRef,
+    onClose,
+    lockBodyScroll: true,
+  });
 
   if (!isOpen) return null;
 
@@ -66,11 +58,15 @@ export function SourceDrawer({
         if (e.target === e.currentTarget) onClose();
       }}
       className="fixed inset-0 z-50 flex justify-end overflow-hidden bg-[#0F172A]/65 backdrop-blur-[2px]"
-      role="dialog"
-      aria-modal="true"
-      aria-labelledby="source-drawer-title"
     >
-      <div className="animate-tl-drawer flex h-full max-h-screen w-full max-w-lg flex-col overflow-hidden bg-[#F4F6F9] shadow-2xl">
+      <div
+        ref={dialogRef}
+        tabIndex={-1}
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="source-drawer-title"
+        className="animate-tl-drawer flex h-full max-h-screen w-full max-w-lg flex-col overflow-hidden bg-[#F4F6F9] shadow-2xl focus:outline-none"
+      >
         <div className="flex shrink-0 items-start justify-between gap-4 border-b border-[#E2E8F0] bg-[#F4F6F9] px-6 py-4">
           <div>
             <p className="text-xs font-semibold text-[#1D4ED8] uppercase">

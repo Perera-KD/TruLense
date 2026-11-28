@@ -163,8 +163,9 @@ describe('Lambda adapters & SAM template readiness', () => {
     expect(template).not.toMatch(/Action:\s*'\*'/);
     expect(template).not.toMatch(/Resource:\s*'\*'/);
 
-    // Verify prod-only PITR, public GET routes, and Cognito authorizer on POST /api/v1/evidence
+    // Verify prod-only PITR, public GET routes (including /analysis), and Cognito authorizer on POST /api/v1/evidence
     expect(template).toContain('PointInTimeRecoveryEnabled: !If [IsProd, true, false]');
+    expect(template).toContain('Path: /api/v1/companies/{companyId}/analysis');
     expect(template).toContain('Authorizer: CognitoAuthorizer');
     expect(template).toContain('AUTH_MODE: cognito');
 

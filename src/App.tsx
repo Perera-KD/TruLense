@@ -2,18 +2,29 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   type DataSourceMode,
   fetchCompanies,
+  fetchCompanyAnalysis,
   fetchCompanyEvidence,
+  fetchCompanyScore,
   getCompanyById,
   listCompanies,
   submitEvidenceToBackend,
   type SubmitEvidencePayload,
 } from './services/companyService';
-import { handleCognitoCallback } from './services/authService';
-import type { DemoCompany, EvidenceRecord } from './types/trulense';
+import {
+  buildCognitoAuthorizeUrl,
+  clearAuthToken,
+  getAuthToken,
+  handleCognitoCallback,
+  isCognitoConfigured,
+} from './services/authService';
+import type { CompanyScoreResponse, DemoCompany, EvidenceRecord } from './types/trulense';
 import { Navbar, type ActiveScreen } from './components/Navbar';
 import { BottomTabBar } from './components/BottomTabBar';
 import { HomeSearchScreen } from './components/HomeSearchScreen';
-import { CompanyProfileScreen } from './components/CompanyProfileScreen';
+import {
+  type CompanyAnalysisState,
+  CompanyProfileScreen,
+} from './components/CompanyProfileScreen';
 import { CompareScreen } from './components/CompareScreen';
 import { Footer } from './components/Footer';
 import { SubmissionModal } from './components/SubmissionModal';
@@ -27,8 +38,16 @@ export function App() {
   const [dataSource, setDataSource] = useState<DataSourceMode>('demo');
   const [sourceNotice, setSourceNotice] = useState<string | null>(null);
   const [evidenceRecords, setEvidenceRecords] = useState<EvidenceRecord[]>([]);
+  const [evidenceError, setEvidenceError] = useState<string | null>(null);
+  const [apiScore, setApiScore] = useState<CompanyScoreResponse | null>(null);
+  const [analysisState, setAnalysisState] = useState<CompanyAnalysisState>({
+    status: 'idle',
+    data: null,
+  });
   const [loadedEvidenceKey, setLoadedEvidenceKey] = useState<string>('');
   const [isSubmissionModalOpen, setIsSubmissionModalOpen] = useState(false);
+  const cognitoEnabled = isCognitoConfigured();
+  const [isAuthenticated, setIsAuthenticated] = useState<boolean>(() => Boolean(getAuthToken()));
 
   const selectedCompany = useMemo(
     () => getCompanyById(companies, selectedCompanyId),
@@ -43,6 +62,9 @@ export function App() {
     const init = async () => {
       try {
         const session = await handleCognitoCallback();
+        if (active && session) {
+          setIsAuthenticated(true);
+        }
         if (session && typeof window !== 'undefined' && window.location.search) {
           window.history.replaceState(null, '', window.location.pathname + window.location.hash);
         }
@@ -69,25 +91,70 @@ export function App() {
     };
   }, []);
 
-  const loadEvidence = useCallback(async (company: DemoCompany, source: DataSourceMode) => {
-    return fetchCompanyEvidence(company, source);
+  const loadCompanyDetails = useCallback(async (company: DemoCompany, source: DataSourceMode) => {
+    const [evidenceRes, scoreRes, analysisRes] = await Promise.allSettled([
+      fetchCompanyEvidence(company, source),
+      fetchCompanyScore(company.id, source),
+      fetchCompanyAnalysis(company.id, source),
+    ]);
+
+    return {
+      records: evidenceRes.status === 'fulfilled' ? evidenceRes.value : [],
+      evidenceErr:
+        evidenceRes.status === 'rejected'
+          ? evidenceRes.reason instanceof Error
+            ? evidenceRes.reason.message
+            : 'Unable to load evidence.'
+          : null,
+      score: scoreRes.status === 'fulfilled' ? scoreRes.value : null,
+      analysis:
+        analysisRes.status === 'fulfilled'
+          ? { status: 'loaded' as const, data: analysisRes.value }
+          : {
+              status: 'error' as const,
+              data: null,
+              error:
+                analysisRes.reason instanceof Error
+                  ? analysisRes.reason.message
+                  : 'AI analysis unavailable.',
+            },
+    };
   }, []);
 
   useEffect(() => {
     let active = true;
-    void loadEvidence(selectedCompany, dataSource).then((records) => {
+    void loadCompanyDetails(selectedCompany, dataSource).then((details) => {
       if (!active) return;
-      setEvidenceRecords(records);
+      setEvidenceRecords(details.records);
+      setEvidenceError(details.evidenceErr);
+      setApiScore(details.score);
+      setAnalysisState(details.analysis);
       setLoadedEvidenceKey(`${selectedCompany.id}:${dataSource}`);
     });
     return () => {
       active = false;
     };
-  }, [selectedCompany, dataSource, loadEvidence]);
+  }, [selectedCompany, dataSource, loadCompanyDetails]);
+
+  const effectiveAnalysisState: CompanyAnalysisState = isLoadingEvidence
+    ? { status: 'loading', data: null }
+    : analysisState;
 
   const handleSelectCompany = (companyId: string) => {
     setSelectedCompanyId(companyId);
     setActiveScreen('profile');
+  };
+
+  const handleSignIn = async () => {
+    const url = await buildCognitoAuthorizeUrl();
+    if (url && typeof window !== 'undefined') {
+      window.location.assign(url);
+    }
+  };
+
+  const handleSignOut = () => {
+    clearAuthToken();
+    setIsAuthenticated(false);
   };
 
   const handleSubmitEvidence = async (payload: SubmitEvidencePayload) => {
@@ -95,10 +162,14 @@ export function App() {
     if (result.persistedToApi) {
       const refreshed = await fetchCompanies();
       setCompanies(refreshed.companies);
+      setDataSource(refreshed.source);
       setSelectedCompanyId(payload.companyId);
       const updatedCompany = getCompanyById(refreshed.companies, payload.companyId);
-      const records = await loadEvidence(updatedCompany, refreshed.source);
-      setEvidenceRecords(records);
+      const details = await loadCompanyDetails(updatedCompany, refreshed.source);
+      setEvidenceRecords(details.records);
+      setEvidenceError(details.evidenceErr);
+      setApiScore(details.score);
+      setAnalysisState(details.analysis);
       setLoadedEvidenceKey(`${updatedCompany.id}:${refreshed.source}`);
     }
     return result;
@@ -110,6 +181,11 @@ export function App() {
         activeScreen={activeScreen}
         onNavigate={setActiveScreen}
         onOpenSubmissionModal={() => setIsSubmissionModalOpen(true)}
+        dataSource={dataSource}
+        cognitoEnabled={cognitoEnabled}
+        isAuthenticated={isAuthenticated}
+        onSignIn={() => void handleSignIn()}
+        onSignOut={handleSignOut}
       />
 
       {sourceNotice && (
@@ -139,6 +215,10 @@ export function App() {
               company={selectedCompany}
               evidenceRecords={evidenceRecords}
               isLoading={isLoadingEvidence}
+              dataSource={dataSource}
+              apiScore={apiScore}
+              analysisState={effectiveAnalysisState}
+              evidenceError={evidenceError}
               onOpenCompare={() => setActiveScreen('compare')}
               onOpenSubmissionModal={() => setIsSubmissionModalOpen(true)}
             />
@@ -166,6 +246,9 @@ export function App() {
         isOpen={isSubmissionModalOpen}
         companies={companies}
         defaultCompanyId={selectedCompany.id}
+        cognitoEnabled={cognitoEnabled}
+        isAuthenticated={isAuthenticated}
+        onSignIn={() => void handleSignIn()}
         onClose={() => setIsSubmissionModalOpen(false)}
         onSubmitEvidence={handleSubmitEvidence}
       />
