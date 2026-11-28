@@ -37,17 +37,42 @@ export async function computeS256CodeChallenge(codeVerifier: string): Promise<st
   return toBase64Url(new Uint8Array(digest));
 }
 
-function decodeJwtExp(token: string): number | null {
+function decodeJwtPayload(token: string): Record<string, unknown> | null {
   const parts = token.split('.');
   if (parts.length !== 3) return null;
   try {
     const base64 = parts[1].replace(/-/g, '+').replace(/_/g, '/');
     const padded = base64.padEnd(base64.length + ((4 - (base64.length % 4)) % 4), '=');
-    const payload = JSON.parse(atob(padded)) as { exp?: unknown };
-    return typeof payload.exp === 'number' ? payload.exp : null;
+    return JSON.parse(atob(padded)) as Record<string, unknown>;
   } catch {
     return null;
   }
+}
+
+function decodeJwtExp(token: string): number | null {
+  const payload = decodeJwtPayload(token);
+  return payload && typeof payload.exp === 'number' ? payload.exp : null;
+}
+
+/**
+ * Reads `cognito:groups` from the active session JWT for UI visibility only.
+ * Server-side Cognito JWT verification + group enforcement is always authoritative.
+ */
+export function getAuthGroups(): string[] {
+  const session = readSession();
+  if (!session) return [];
+  const nowSeconds = Math.floor(Date.now() / 1000);
+  if (session.expiresAt <= nowSeconds + EXPIRY_SKEW_SECONDS || isJwtExpired(session.accessToken, nowSeconds)) {
+    return [];
+  }
+  const payload = decodeJwtPayload(session.accessToken) ?? (session.idToken ? decodeJwtPayload(session.idToken) : null);
+  const rawGroups = payload?.['cognito:groups'];
+  if (!Array.isArray(rawGroups)) return [];
+  return rawGroups.filter((g): g is string => typeof g === 'string' && g.trim().length > 0);
+}
+
+export function isModeratorSession(): boolean {
+  return getAuthGroups().includes('moderators');
 }
 
 export function isJwtExpired(token: string, nowSeconds = Math.floor(Date.now() / 1000)): boolean {

@@ -1,9 +1,17 @@
 import { existsSync, mkdirSync, readFileSync, renameSync, unlinkSync, writeFileSync } from 'node:fs';
 import { dirname } from 'node:path';
 import { DEMO_COMPANIES } from '../../../shared/data/demoCompanies.ts';
-import type { DemoCompany, EvidenceRecord } from '../../../shared/domain/types.ts';
-import { ConflictError } from '../../domain/errors.ts';
-import type { CompanyRepository, EvidenceRepository } from '../../domain/repositories.ts';
+import type {
+  DemoCompany,
+  EvidenceRecord,
+  VerificationStatus,
+} from '../../../shared/domain/types.ts';
+import { ConflictError, NotFoundError } from '../../domain/errors.ts';
+import type {
+  CompanyRepository,
+  EvidenceRepository,
+  ModerationDecisionParams,
+} from '../../domain/repositories.ts';
 
 interface PersistedState {
   companies: DemoCompany[];
@@ -167,6 +175,12 @@ export class LocalJsonStore implements CompanyRepository, EvidenceRepository {
     );
   }
 
+  async listByVerificationStatus(status: VerificationStatus): Promise<EvidenceRecord[]> {
+    return structuredClone(
+      this.state.evidence.filter((item) => item.verificationStatus === status),
+    );
+  }
+
   async findByContentHash(
     companyId: string,
     contentHash: string,
@@ -193,5 +207,42 @@ export class LocalJsonStore implements CompanyRepository, EvidenceRepository {
     this.state.evidence.unshift(structuredClone(record));
     this.persist();
     return structuredClone(record);
+  }
+
+  async applyModerationDecision(params: ModerationDecisionParams): Promise<EvidenceRecord> {
+    const target = this.state.evidence.find(
+      (item) => item.companyId === params.companyId && item.id === params.evidenceId,
+    );
+    if (!target) {
+      throw new NotFoundError(
+        `Evidence "${params.evidenceId}" for company "${params.companyId}" was not found.`,
+      );
+    }
+
+    if (target.verificationStatus !== 'pending') {
+      throw new ConflictError(
+        `Evidence "${params.evidenceId}" has already been moderated (current status: ${target.verificationStatus}).`,
+        'MODERATION_CONFLICT',
+      );
+    }
+
+    const company = this.state.companies.find((c) => c.id === params.companyId);
+    if (!company) {
+      throw new NotFoundError(`Company "${params.companyId}" was not found.`);
+    }
+
+    const history = Array.isArray(target.moderationHistory) ? [...target.moderationHistory] : [];
+    history.push(structuredClone(params.decision));
+
+    target.verificationStatus = params.decision.newStatus;
+    target.moderationDecision = structuredClone(params.decision);
+    target.moderationHistory = history;
+
+    if (params.incrementSampleSize) {
+      company.evidenceSampleSize += 1;
+    }
+
+    this.persist();
+    return structuredClone(target);
   }
 }

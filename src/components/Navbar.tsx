@@ -1,7 +1,7 @@
 import type { DataSourceMode } from '../services/companyService';
 import { UI_BUTTON_SECONDARY } from '../styles/tokens';
 
-export type ActiveScreen = 'search' | 'profile' | 'compare';
+export type ActiveScreen = 'search' | 'profile' | 'compare' | 'moderation';
 
 interface NavbarProps {
   activeScreen: ActiveScreen;
@@ -10,6 +10,7 @@ interface NavbarProps {
   dataSource?: DataSourceMode;
   cognitoEnabled?: boolean;
   isAuthenticated?: boolean;
+  isModerator?: boolean;
   onSignIn?: () => void;
   onSignOut?: () => void;
 }
@@ -33,6 +34,7 @@ export function Navbar({
   dataSource = 'demo',
   cognitoEnabled = false,
   isAuthenticated = false,
+  isModerator = false,
   onSignIn,
   onSignOut,
 }: NavbarProps) {
@@ -101,6 +103,20 @@ export function Navbar({
         </nav>
 
         <div className="flex items-center gap-2">
+          {isModerator && (
+            <button
+              type="button"
+              onClick={() => onNavigate('moderation')}
+              aria-current={activeScreen === 'moderation' ? 'page' : undefined}
+              className={`tl-spring-btn min-h-10 rounded-md border px-3 py-1.5 text-xs font-semibold ${
+                activeScreen === 'moderation'
+                  ? 'border-[#1D4ED8] bg-[#1D4ED8] text-white'
+                  : 'border-[#E2E8F0] bg-[#F4F6F9] text-[#0F172A] hover:border-[#1D4ED8]'
+              }`}
+            >
+              Review queue
+            </button>
+          )}
           {cognitoEnabled &&
             (isAuthenticated ? (
               <div className="flex items-center gap-2">

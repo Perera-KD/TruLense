@@ -49,8 +49,10 @@ describe('CompanyService AI analysis integration', () => {
 
     const emptyEvidenceRepo = {
       listByCompanyId: vi.fn().mockResolvedValue([]),
+      listByVerificationStatus: vi.fn().mockResolvedValue([]),
       findByContentHash: vi.fn().mockResolvedValue(null),
       save: vi.fn(),
+      applyModerationDecision: vi.fn(),
     };
     const emptyService = new CompanyService(store, emptyEvidenceRepo, new MockAiAnalyzer());
     const empty = await emptyService.getCompanyAnalysis('comp-cloudpulse');
@@ -203,18 +205,28 @@ describe('LocalJsonStore persistence hardening', () => {
     return join(dir, 'nested', filename);
   }
 
-  it('persists submitted evidence and incremented sample size across restarts and leaves no .tmp files', async () => {
+  it('persists submitted evidence and moderator-verified sample size across restarts and leaves no .tmp files', async () => {
     const filePath = createTempFilePath();
     const store1 = new LocalJsonStore(filePath);
     const evidenceService = new EvidenceService(store1, store1);
 
     const beforeCount = (await store1.findById('comp-cloudpulse'))!.evidenceSampleSize;
-    await evidenceService.submitEvidence({
+    const submitted = await evidenceService.submitEvidence({
       companyId: 'comp-cloudpulse',
       category: 'pricing',
       evidenceType: 'customer_experience',
       polarity: 'negative',
       description: 'Persistent billing discrepancy test record across store restarts.',
+    });
+
+    // Pending submission must not increment sample size until verified
+    expect((await store1.findById('comp-cloudpulse'))?.evidenceSampleSize).toBe(beforeCount);
+
+    await evidenceService.moderateEvidence({
+      companyId: 'comp-cloudpulse',
+      evidenceId: submitted.id,
+      action: 'approve',
+      moderatorSub: 'mod-persistence-test',
     });
 
     const store2 = new LocalJsonStore(filePath);

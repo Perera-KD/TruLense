@@ -7,7 +7,7 @@
     "dev": "vite",
     "dev:api": "node server/infrastructure/http/server.ts",
     "build": "tsc -b && vite build",
-    "build:lambda": "esbuild server/infrastructure/aws/readHandler.ts server/infrastructure/aws/submitHandler.ts --bundle --platform=node --target=node22 --format=cjs --outdir=dist-lambda --out-extension:.js=.cjs --sourcemap",
+    "build:lambda": "esbuild server/infrastructure/aws/readHandler.ts server/infrastructure/aws/submitHandler.ts server/infrastructure/aws/moderationHandler.ts --bundle --platform=node --target=node22 --format=cjs --outdir=dist-lambda --out-extension:.js=.cjs --sourcemap",
     "lint": "eslint .",
     "preview": "vite preview",
     "seed:aws": "node server/infrastructure/aws/seedDemoData.ts",

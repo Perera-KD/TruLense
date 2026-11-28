@@ -9,7 +9,11 @@ import {
   UnsupportedMediaTypeError,
   ValidationError,
 } from '../../domain/errors.ts';
-import { type AuthMode, requireContributorAuth } from '../auth/authMiddleware.ts';
+import {
+  type AuthMode,
+  requireContributorAuth,
+  requireModeratorAuth,
+} from '../auth/authMiddleware.ts';
 import type { CognitoJwtVerifier } from '../auth/cognitoJwtVerifier.ts';
 import { ConsoleJsonLogger, type StructuredLogger } from '../logging/logger.ts';
 
@@ -188,6 +192,43 @@ export function createApp(deps: AppDependencies) {
         sendJson(res, 201, {
           data: saved,
           meta: { submittedByMode: auth.mode },
+        });
+        return;
+      }
+
+      if (method === 'GET' && pathname === '/api/v1/moderation/evidence') {
+        await requireModeratorAuth(req, {
+          mode: authMode,
+          jwtVerifier: deps.jwtVerifier,
+          nodeEnv,
+        });
+        const pending = await deps.evidenceService.listPendingEvidence();
+        sendJson(res, 200, { data: pending, count: pending.length });
+        return;
+      }
+
+      const moderationDecisionMatch = pathname.match(
+        /^\/api\/v1\/moderation\/evidence\/([^/]+)\/([^/]+)\/decision$/,
+      );
+      if (method === 'POST' && moderationDecisionMatch) {
+        const auth = await requireModeratorAuth(req, {
+          mode: authMode,
+          jwtVerifier: deps.jwtVerifier,
+          nodeEnv,
+        });
+        const companyId = decodeURIComponent(moderationDecisionMatch[1]);
+        const evidenceId = decodeURIComponent(moderationDecisionMatch[2]);
+        const body = await readJsonBody(req);
+        const updated = await deps.evidenceService.moderateEvidence({
+          companyId,
+          evidenceId,
+          action: body.action,
+          reason: body.reason,
+          moderatorSub: auth.sub,
+        });
+        sendJson(res, 200, {
+          data: updated,
+          meta: { moderatedBy: auth.sub, mode: auth.mode },
         });
         return;
       }

@@ -7,9 +7,17 @@ import {
   TransactWriteCommand,
   UpdateCommand,
 } from '@aws-sdk/lib-dynamodb';
-import type { DemoCompany, EvidenceRecord } from '../../../shared/domain/types.ts';
+import type {
+  DemoCompany,
+  EvidenceRecord,
+  VerificationStatus,
+} from '../../../shared/domain/types.ts';
 import { ConflictError, NotFoundError } from '../../domain/errors.ts';
-import type { CompanyRepository, EvidenceRepository } from '../../domain/repositories.ts';
+import type {
+  CompanyRepository,
+  EvidenceRepository,
+  ModerationDecisionParams,
+} from '../../domain/repositories.ts';
 
 export const GSI1_NAME = 'GSI1';
 export const COMPANIES_GSI1_PK = 'COMPANIES';
@@ -42,6 +50,8 @@ interface DynamoSlugLookupItem {
 interface DynamoEvidenceItem extends EvidenceRecord {
   PK: string;
   SK: string;
+  GSI1PK?: string;
+  GSI1SK?: string;
   entityType: 'EVIDENCE';
 }
 
@@ -109,6 +119,10 @@ export function buildEvidenceSk(publishedOrSubmittedAt: string, evidenceId: stri
 
 export function buildEvidenceHashSk(contentHash: string): string {
   return `HASH#${contentHash}`;
+}
+
+export function buildModerationGsi1Pk(status: VerificationStatus): string {
+  return `MODERATION#${status}`;
 }
 
 const DYNAMO_KEY_FIELDS = new Set(['PK', 'SK', 'GSI1PK', 'GSI1SK', 'entityType']);
@@ -388,6 +402,8 @@ export class DynamoDBRepository implements CompanyRepository, EvidenceRepository
       ...structuredClone(record),
       PK: pk,
       SK: evidenceSk,
+      GSI1PK: buildModerationGsi1Pk(record.verificationStatus),
+      GSI1SK: evidenceSk,
       entityType: 'EVIDENCE',
     };
 
@@ -468,6 +484,8 @@ export class DynamoDBRepository implements CompanyRepository, EvidenceRepository
       ...structuredClone(record),
       PK: pk,
       SK: evidenceSk,
+      GSI1PK: buildModerationGsi1Pk(record.verificationStatus),
+      GSI1SK: evidenceSk,
       entityType: 'EVIDENCE',
     };
 
@@ -551,5 +569,145 @@ export class DynamoDBRepository implements CompanyRepository, EvidenceRepository
     }
 
     return structuredClone(record);
+  }
+
+  async listByVerificationStatus(status: VerificationStatus): Promise<EvidenceRecord[]> {
+    const items: EvidenceRecord[] = [];
+    let exclusiveStartKey: Record<string, unknown> | undefined;
+
+    do {
+      const result = (await this.docClient.send(
+        new QueryCommand({
+          TableName: this.tableName,
+          IndexName: GSI1_NAME,
+          KeyConditionExpression: 'GSI1PK = :gsi1pk',
+          ExpressionAttributeValues: {
+            ':gsi1pk': buildModerationGsi1Pk(status),
+          },
+          ScanIndexForward: false,
+          ...(exclusiveStartKey ? { ExclusiveStartKey: exclusiveStartKey } : {}),
+        }),
+      )) as {
+        Items?: Array<Record<string, unknown>>;
+        LastEvaluatedKey?: Record<string, unknown>;
+      };
+
+      for (const item of result.Items ?? []) {
+        items.push(stripDynamoKeys<EvidenceRecord>(item));
+      }
+      exclusiveStartKey = result.LastEvaluatedKey;
+    } while (exclusiveStartKey);
+
+    return items;
+  }
+
+  async applyModerationDecision(params: ModerationDecisionParams): Promise<EvidenceRecord> {
+    const pk = buildCompanyPk(params.companyId);
+    let rawItem: Record<string, unknown> | undefined;
+    let exclusiveStartKey: Record<string, unknown> | undefined;
+
+    do {
+      const queryResult = (await this.docClient.send(
+        new QueryCommand({
+          TableName: this.tableName,
+          KeyConditionExpression: 'PK = :pk AND begins_with(SK, :prefix)',
+          FilterExpression: 'id = :eid',
+          ExpressionAttributeValues: {
+            ':pk': pk,
+            ':prefix': 'EVIDENCE#',
+            ':eid': params.evidenceId,
+          },
+          ...(exclusiveStartKey ? { ExclusiveStartKey: exclusiveStartKey } : {}),
+        }),
+      )) as {
+        Items?: Array<Record<string, unknown>>;
+        LastEvaluatedKey?: Record<string, unknown>;
+      };
+
+      rawItem = queryResult.Items?.[0];
+      exclusiveStartKey = queryResult.LastEvaluatedKey;
+    } while (!rawItem && exclusiveStartKey);
+    if (!rawItem || typeof rawItem.SK !== 'string') {
+      throw new NotFoundError(
+        `Evidence "${params.evidenceId}" for company "${params.companyId}" was not found.`,
+      );
+    }
+
+    const currentRecord = stripDynamoKeys<EvidenceRecord>(rawItem);
+    if (currentRecord.verificationStatus !== 'pending') {
+      throw new ConflictError(
+        `Evidence "${params.evidenceId}" has already been moderated (current status: ${currentRecord.verificationStatus}).`,
+        'MODERATION_CONFLICT',
+      );
+    }
+
+    const nextHistory = [
+      ...(Array.isArray(currentRecord.moderationHistory) ? currentRecord.moderationHistory : []),
+      structuredClone(params.decision),
+    ];
+
+    const transactItems: Array<Record<string, unknown>> = [
+      {
+        Update: {
+          TableName: this.tableName,
+          Key: {
+            PK: pk,
+            SK: rawItem.SK,
+          },
+          UpdateExpression:
+            'SET verificationStatus = :newStatus, GSI1PK = :newGsi1Pk, moderationDecision = :decision, moderationHistory = :history',
+          ConditionExpression: 'attribute_exists(PK) AND verificationStatus = :pendingStatus',
+          ExpressionAttributeValues: {
+            ':newStatus': params.decision.newStatus,
+            ':newGsi1Pk': buildModerationGsi1Pk(params.decision.newStatus),
+            ':decision': structuredClone(params.decision),
+            ':history': nextHistory,
+            ':pendingStatus': 'pending',
+          },
+        },
+      },
+    ];
+
+    if (params.incrementSampleSize) {
+      transactItems.push({
+        Update: {
+          TableName: this.tableName,
+          Key: {
+            PK: pk,
+            SK: buildCompanyMetadataSk(),
+          },
+          UpdateExpression: 'ADD evidenceSampleSize :inc',
+          ConditionExpression: 'attribute_exists(PK)',
+          ExpressionAttributeValues: {
+            ':inc': 1,
+          },
+        },
+      });
+    }
+
+    try {
+      await this.docClient.send(
+        new TransactWriteCommand({
+          TransactItems: transactItems as NonNullable<
+            ConstructorParameters<typeof TransactWriteCommand>[0]['TransactItems']
+          >,
+        }),
+      );
+    } catch (error) {
+      if (isTransactionConditionalFailure(error)) {
+        throw new ConflictError(
+          `Evidence "${params.evidenceId}" has already been moderated or is no longer pending.`,
+          'MODERATION_CONFLICT',
+        );
+      }
+      throw error;
+    }
+
+    return {
+      ...currentRecord,
+      verificationStatus: params.decision.newStatus,
+      moderationDecision: structuredClone(params.decision),
+      moderationHistory: nextHistory,
+    };
   }
 }

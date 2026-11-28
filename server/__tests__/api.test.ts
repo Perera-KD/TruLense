@@ -132,7 +132,7 @@ describe('trulense REST API v1', () => {
         piiRedacted: boolean;
       };
     };
-    expect(postBody.data.verificationStatus).toBe('unverified');
+    expect(postBody.data.verificationStatus).toBe('pending');
     expect(postBody.data.provenance).toBe('user_submitted');
     expect(postBody.data.piiRedacted).toBe(true);
     expect(postBody.data.description).not.toContain('<script>');

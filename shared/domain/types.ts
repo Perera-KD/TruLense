@@ -10,7 +10,24 @@ export type EvidenceType = 'customer_experience' | 'advertised_claim' | 'indepen
 
 export type EvidenceProvenance = 'demo_seed' | 'user_submitted' | 'independent_source';
 
-export type VerificationStatus = 'unverified' | 'pending_review' | 'verified' | 'demo_sample';
+export type VerificationStatus =
+  | 'pending'
+  | 'verified'
+  | 'rejected'
+  | 'unverified'
+  | 'pending_review'
+  | 'demo_sample';
+
+export type ModerationAction = 'approve' | 'reject';
+
+export interface ModerationDecisionRecord {
+  action: ModerationAction;
+  moderatorSub: string;
+  decidedAt: string;
+  reason: string | null;
+  previousStatus: VerificationStatus;
+  newStatus: 'verified' | 'rejected';
+}
 
 export interface AdvertisedClaim {
   id: string;
@@ -50,6 +67,8 @@ export interface EvidenceRecord {
   verificationStatus: VerificationStatus;
   piiRedacted: boolean;
   contentHash?: string;
+  moderationDecision?: ModerationDecisionRecord;
+  moderationHistory?: ModerationDecisionRecord[];
 }
 
 export interface DemoCompany {

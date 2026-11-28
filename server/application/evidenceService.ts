@@ -3,6 +3,8 @@ import type {
   ClaimCategory,
   EvidenceRecord,
   EvidenceType,
+  ModerationAction,
+  ModerationDecisionRecord,
   SentimentPolarity,
 } from '../../shared/domain/types.ts';
 import { sanitizeExternalUrl } from '../../shared/domain/urlSanitizer.ts';
@@ -18,6 +20,14 @@ export interface SubmitEvidenceInput {
   title?: unknown;
   description: unknown;
   sourceUrl?: unknown;
+}
+
+export interface ModerateEvidenceInput {
+  companyId: unknown;
+  evidenceId: unknown;
+  action: unknown;
+  reason?: unknown;
+  moderatorSub: string;
 }
 
 const VALID_CATEGORIES = new Set<ClaimCategory>([
@@ -161,18 +171,74 @@ export class EvidenceService {
       sourcePlatform: 'Community Submission (Local)',
       publishedOrSubmittedAt: new Date().toISOString(),
       provenance: 'user_submitted',
-      verificationStatus: 'unverified',
+      verificationStatus: 'pending',
       piiRedacted: titleRedacted.redacted || descRedacted.redacted,
       contentHash,
     };
 
-    if (this.evidenceRepo.saveAndIncrementSampleSize) {
-      return this.evidenceRepo.saveAndIncrementSampleSize(record);
+    // Pending submissions must NOT increment evidenceSampleSize until verified by a moderator.
+    return this.evidenceRepo.save(record);
+  }
+
+  async listPendingEvidence(): Promise<EvidenceRecord[]> {
+    return this.evidenceRepo.listByVerificationStatus('pending');
+  }
+
+  async moderateEvidence(input: ModerateEvidenceInput): Promise<EvidenceRecord> {
+    const errors: Record<string, string> = {};
+
+    const companyId = typeof input.companyId === 'string' ? input.companyId.trim() : '';
+    if (!companyId) {
+      errors.companyId = 'companyId is required.';
     }
 
-    const saved = await this.evidenceRepo.save(record);
-    await this.companyRepo.incrementEvidenceSampleSize(company.id);
+    const evidenceId = typeof input.evidenceId === 'string' ? input.evidenceId.trim() : '';
+    if (!evidenceId) {
+      errors.evidenceId = 'evidenceId is required.';
+    }
 
-    return saved;
+    const action = typeof input.action === 'string' ? input.action.trim() : '';
+    if (action !== 'approve' && action !== 'reject') {
+      errors.action = 'action must be approve or reject.';
+    }
+
+    const rawReason =
+      typeof input.reason === 'string' ? sanitizePlainText(input.reason) : '';
+    if (action === 'reject' && (rawReason.length < 5 || rawReason.length > 500)) {
+      errors.reason = 'Rejection reason must be between 5 and 500 characters.';
+    } else if (rawReason.length > 500) {
+      errors.reason = 'Reason must be 500 characters or fewer.';
+    }
+
+    const moderatorSub = input.moderatorSub.trim();
+    if (!moderatorSub) {
+      errors.moderatorSub = 'moderatorSub is required.';
+    }
+
+    if (Object.keys(errors).length > 0) {
+      throw new ValidationError('Invalid moderation decision payload.', errors);
+    }
+
+    const company = await this.companyRepo.findById(companyId);
+    if (!company) {
+      throw new NotFoundError(`Company "${companyId}" was not found.`);
+    }
+
+    const typedAction = action as ModerationAction;
+    const decision: ModerationDecisionRecord = {
+      action: typedAction,
+      moderatorSub,
+      decidedAt: new Date().toISOString(),
+      reason: rawReason.length > 0 ? rawReason : null,
+      previousStatus: 'pending',
+      newStatus: typedAction === 'approve' ? 'verified' : 'rejected',
+    };
+
+    return this.evidenceRepo.applyModerationDecision({
+      companyId: company.id,
+      evidenceId,
+      decision,
+      incrementSampleSize: typedAction === 'approve',
+    });
   }
 }

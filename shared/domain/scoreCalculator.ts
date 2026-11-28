@@ -2,6 +2,7 @@ import type {
   AlignmentStatus,
   AdvertisedClaim,
   DeterministicScoreResult,
+  EvidenceRecord,
   EvidenceStrength,
 } from './types.ts';
 
@@ -85,4 +86,15 @@ export function calculatePromiseGapScore(
     evaluatedClaimsCount: evaluatedClaims.length,
     insufficientClaimsCount,
   };
+}
+
+/**
+ * Only human-verified evidence (`verificationStatus === 'verified'`) contributes
+ * to verified evidence counts and Promise Gap Score sample-size updates.
+ * Pending, rejected, and unverified submissions are strictly excluded.
+ */
+export function filterVerifiedEvidence(
+  records: readonly EvidenceRecord[],
+): EvidenceRecord[] {
+  return records.filter((record) => record.verificationStatus === 'verified');
 }

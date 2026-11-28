@@ -50,7 +50,16 @@ export class CompanyService {
 
   async getCompanyEvidence(companyId: string): Promise<EvidenceRecord[]> {
     await this.getCompanyProfile(companyId);
-    return this.evidenceRepo.listByCompanyId(companyId);
+    const records = await this.evidenceRepo.listByCompanyId(companyId);
+    // Exclude rejected submissions from public reads and omit internal moderator audit metadata
+    return records
+      .filter((r) => r.verificationStatus !== 'rejected')
+      .map((r) => {
+        const { moderationDecision: _dec, moderationHistory: _hist, ...publicRecord } = r;
+        void _dec;
+        void _hist;
+        return publicRecord;
+      });
   }
 
   async getCompanyScore(companyId: string): Promise<CompanyScoreResponse> {
@@ -79,7 +88,11 @@ export class CompanyService {
 
   async getCompanyAnalysis(companyId: string): Promise<CompanyAnalysisResponse> {
     const company = await this.getCompanyProfile(companyId);
-    const evidence = await this.evidenceRepo.listByCompanyId(company.id);
+    const allEvidence = await this.evidenceRepo.listByCompanyId(company.id);
+    // Exclude pending and rejected submissions so unverified/rejected reports never skew AI synthesis
+    const evidence = allEvidence.filter(
+      (r) => r.verificationStatus !== 'pending' && r.verificationStatus !== 'rejected',
+    );
 
     if (!this.aiAnalyzer) {
       return {

@@ -16,6 +16,7 @@ import {
   getAuthToken,
   handleCognitoCallback,
   isCognitoConfigured,
+  isModeratorSession,
 } from './services/authService';
 import type { CompanyScoreResponse, DemoCompany, EvidenceRecord } from './types/trulense';
 import { Navbar, type ActiveScreen } from './components/Navbar';
@@ -27,6 +28,7 @@ import {
 } from './components/CompanyProfileScreen';
 import { CompareScreen } from './components/CompareScreen';
 import { Footer } from './components/Footer';
+import { ModerationQueueScreen } from './components/ModerationQueueScreen';
 import { SubmissionModal } from './components/SubmissionModal';
 import { ErrorBoundary } from './components/ErrorBoundary';
 
@@ -48,6 +50,7 @@ export function App() {
   const [isSubmissionModalOpen, setIsSubmissionModalOpen] = useState(false);
   const cognitoEnabled = isCognitoConfigured();
   const [isAuthenticated, setIsAuthenticated] = useState<boolean>(() => Boolean(getAuthToken()));
+  const isModerator = useMemo(() => (isAuthenticated ? isModeratorSession() : false), [isAuthenticated]);
 
   const selectedCompany = useMemo(
     () => getCompanyById(companies, selectedCompanyId),
@@ -184,6 +187,7 @@ export function App() {
         dataSource={dataSource}
         cognitoEnabled={cognitoEnabled}
         isAuthenticated={isAuthenticated}
+        isModerator={isModerator}
         onSignIn={() => void handleSignIn()}
         onSignOut={handleSignOut}
       />
@@ -229,6 +233,29 @@ export function App() {
               companies={companies}
               initialLeftId={selectedCompany.id}
               onOpenCompanyProfile={handleSelectCompany}
+            />
+          )}
+
+          {activeScreen === 'moderation' && (
+            <ModerationQueueScreen
+              dataSource={dataSource}
+              isModerator={isModerator}
+              onModerationCompleted={(updated) => {
+                void fetchCompanies().then((refreshed) => {
+                  setCompanies(refreshed.companies);
+                  setDataSource(refreshed.source);
+                  if (updated.companyId === selectedCompany.id) {
+                    const updatedCompany = getCompanyById(refreshed.companies, selectedCompany.id);
+                    void loadCompanyDetails(updatedCompany, refreshed.source).then((details) => {
+                      setEvidenceRecords(details.records);
+                      setEvidenceError(details.evidenceErr);
+                      setApiScore(details.score);
+                      setAnalysisState(details.analysis);
+                      setLoadedEvidenceKey(`${updatedCompany.id}:${refreshed.source}`);
+                    });
+                  }
+                });
+              }}
             />
           )}
         </ErrorBoundary>

@@ -14,6 +14,7 @@ export interface VerifiedJwtClaims {
   tokenUse: 'id' | 'access';
   issuer: string;
   exp: number;
+  groups: string[];
 }
 
 interface JwkWithKid extends webcrypto.JsonWebKey {
@@ -131,6 +132,7 @@ export class CognitoJwtVerifier {
       token_use?: string;
       exp?: number;
       sub?: string;
+      'cognito:groups'?: unknown;
     }>(payloadSeg, 'payload');
 
     // Validate claims before cryptographic verification or after; checking expiry/issuer early avoids stale key lookups
@@ -173,11 +175,17 @@ export class CognitoJwtVerifier {
       throw new UnauthorizedError('Invalid JWT signature.');
     }
 
+    const rawGroups = payload['cognito:groups'];
+    const groups = Array.isArray(rawGroups)
+      ? rawGroups.filter((g): g is string => typeof g === 'string' && g.trim().length > 0)
+      : [];
+
     return {
       sub: payload.sub,
       tokenUse: payload.token_use,
       issuer: payload.iss,
       exp: payload.exp,
+      groups,
     };
   }
 }

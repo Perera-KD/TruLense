@@ -68,6 +68,24 @@ export function EvidenceChip({ variant, label, onClick }: EvidenceChipProps) {
     );
   }
 
+  if (variant === 'rejected') {
+    return (
+      <span className="inline-flex items-center gap-1 rounded-sm border border-[#DC2626]/35 bg-[#DC2626]/10 px-2 py-0.5 text-xs font-medium text-[#B91C1C]">
+        <ShapeThumbsDownIcon className="h-3.5 w-3.5" />
+        <span>{label ?? 'Rejected'}</span>
+      </span>
+    );
+  }
+
+  if (variant === 'pending' || variant === 'pending_review') {
+    return (
+      <span className="inline-flex items-center gap-1 rounded-sm border border-[#D97706]/40 bg-[#D97706]/10 px-2 py-0.5 text-xs font-medium text-[#B45309]">
+        <ShapeDocumentIcon className="h-3.5 w-3.5" />
+        <span>{label ?? 'Pending review'}</span>
+      </span>
+    );
+  }
+
   return (
     <span className="inline-flex items-center gap-1 rounded-sm border border-[#D97706]/40 bg-[#D97706]/10 px-2 py-0.5 text-xs font-medium text-[#B45309]">
       <ShapeDocumentIcon className="h-3.5 w-3.5" />

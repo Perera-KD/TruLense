@@ -205,7 +205,7 @@ export async function submitEvidenceToBackend(
         sourcePlatform: 'Local Validation Preview',
         publishedOrSubmittedAt: new Date().toISOString(),
         provenance: 'user_submitted',
-        verificationStatus: 'unverified',
+        verificationStatus: 'pending',
         piiRedacted: false,
       },
     };
@@ -227,4 +227,59 @@ export async function submitEvidenceToBackend(
   });
 
   return { record, persistedToApi: true };
+}
+
+export async function fetchPendingModerationQueue(
+  source: DataSourceMode,
+): Promise<EvidenceRecord[]> {
+  if (source !== 'api') {
+    return [];
+  }
+
+  const { apiBaseUrl } = getEnvConfig();
+  const token = await ensureValidAccessToken();
+  const headers: Record<string, string> = {};
+  if (token) {
+    headers.Authorization = `Bearer ${token}`;
+  }
+
+  return fetchJsonWithTimeout<EvidenceRecord[]>(`${apiBaseUrl}/api/v1/moderation/evidence`, {
+    method: 'GET',
+    headers,
+  });
+}
+
+export async function submitModerationDecision(
+  params: {
+    companyId: string;
+    evidenceId: string;
+    action: 'approve' | 'reject';
+    reason?: string;
+  },
+  source: DataSourceMode,
+): Promise<EvidenceRecord> {
+  if (source !== 'api') {
+    throw new ApiError(403, 'Moderation queue requires live API mode and moderator auth.', 'FORBIDDEN');
+  }
+
+  const { apiBaseUrl } = getEnvConfig();
+  const token = await ensureValidAccessToken();
+  const headers: Record<string, string> = {
+    'Content-Type': 'application/json',
+  };
+  if (token) {
+    headers.Authorization = `Bearer ${token}`;
+  }
+
+  return fetchJsonWithTimeout<EvidenceRecord>(
+    `${apiBaseUrl}/api/v1/moderation/evidence/${encodeURIComponent(params.companyId)}/${encodeURIComponent(params.evidenceId)}/decision`,
+    {
+      method: 'POST',
+      headers,
+      body: JSON.stringify({
+        action: params.action,
+        ...(params.reason ? { reason: params.reason } : {}),
+      }),
+    },
+  );
 }

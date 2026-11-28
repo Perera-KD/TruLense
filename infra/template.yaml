@@ -110,6 +110,13 @@ Resources:
         - ALLOW_USER_SRP_AUTH
         - ALLOW_REFRESH_TOKEN_AUTH
 
+  TruLenseModeratorsGroup:
+    Type: AWS::Cognito::UserPoolGroup
+    Properties:
+      GroupName: moderators
+      Description: Human moderators authorized to approve or reject pending evidence submissions
+      UserPoolId: !Ref TruLenseUserPool
+
   # 3. Amazon API Gateway HTTP API (Throttled + Cognito JWT Authorizer for writes)
   TruLenseHttpApi:
     Type: AWS::Serverless::HttpApi
@@ -248,6 +255,60 @@ Resources:
       LogGroupName: !Sub /aws/lambda/trulense-submit-evidence-${EnvironmentName}
       RetentionInDays: 7
 
+  # 6. Moderate Evidence Lambda (Cognito moderators-group enforced, zero-Scan GSI1 + TransactWrite)
+  ModerateEvidenceFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      FunctionName: !Sub trulense-moderate-evidence-${EnvironmentName}
+      CodeUri: ../
+      Handler: server/infrastructure/aws/moderationHandler.handler
+      ReservedConcurrentExecutions: 2
+      Policies:
+        - Version: '2012-10-17'
+          Statement:
+            - Effect: Allow
+              Action:
+                - dynamodb:GetItem
+                - dynamodb:Query
+                - dynamodb:UpdateItem
+                - dynamodb:ConditionCheckItem
+                - dynamodb:TransactWriteItems
+              Resource:
+                - !GetAtt TruLenseCoreTable.Arn
+                - !Sub ${TruLenseCoreTable.Arn}/index/GSI1
+      Events:
+        GetModerationQueue:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref TruLenseHttpApi
+            Path: /api/v1/moderation/evidence
+            Method: GET
+            Auth:
+              Authorizer: CognitoAuthorizer
+        PostModerationDecision:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref TruLenseHttpApi
+            Path: /api/v1/moderation/evidence/{companyId}/{evidenceId}/decision
+            Method: POST
+            Auth:
+              Authorizer: CognitoAuthorizer
+    Metadata:
+      BuildMethod: esbuild
+      BuildProperties:
+        Format: esm
+        Minify: true
+        Target: es2023
+        Sourcemap: true
+        EntryPoints:
+          - server/infrastructure/aws/moderationHandler.ts
+
+  ModerateEvidenceLogGroup:
+    Type: AWS::Logs::LogGroup
+    Properties:
+      LogGroupName: !Sub /aws/lambda/trulense-moderate-evidence-${EnvironmentName}
+      RetentionInDays: 7
+
   # 6. CloudWatch Alarms (Standard resolution; ~$0.10/alarm/mo after Free Tier)
   ReadErrorsAlarm:
     Type: AWS::CloudWatch::Alarm
@@ -276,6 +337,23 @@ Resources:
       Dimensions:
         - Name: FunctionName
           Value: !Ref SubmitEvidenceFunction
+      Statistic: Sum
+      Period: 300
+      EvaluationPeriods: 1
+      Threshold: 1
+      ComparisonOperator: GreaterThanOrEqualToThreshold
+      TreatMissingData: notBreaching
+
+  ModerationErrorsAlarm:
+    Type: AWS::CloudWatch::Alarm
+    Properties:
+      AlarmName: !Sub trulense-moderation-errors-${EnvironmentName}
+      AlarmDescription: Alert when ModerateEvidenceFunction records Lambda errors
+      Namespace: AWS/Lambda
+      MetricName: Errors
+      Dimensions:
+        - Name: FunctionName
+          Value: !Ref ModerateEvidenceFunction
       Statistic: Sum
       Period: 300
       EvaluationPeriods: 1

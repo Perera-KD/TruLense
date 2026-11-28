@@ -1,13 +1,16 @@
 import type { IncomingMessage } from 'node:http';
-import { AppError, UnauthorizedError } from '../../domain/errors.ts';
+import { AppError, ForbiddenError, UnauthorizedError } from '../../domain/errors.ts';
 import { CognitoJwtVerifier } from './cognitoJwtVerifier.ts';
 
 export type AuthMode = 'local-demo' | 'cognito';
+
+export const MODERATORS_GROUP = 'moderators';
 
 export interface AuthContext {
   authenticated: boolean;
   sub: string;
   mode: AuthMode;
+  groups: string[];
 }
 
 export interface AuthConfig {
@@ -56,12 +59,32 @@ export async function requireContributorAuth(
       authenticated: true,
       sub: claims.sub,
       mode: 'cognito',
+      groups: claims.groups,
     };
   }
 
+  const demoRole = req.headers['x-trulense-demo-role'];
+  const groups = demoRole === 'moderator' ? [MODERATORS_GROUP] : [];
+
   return {
     authenticated: true,
-    sub: 'local-demo-contributor',
+    sub: demoRole === 'moderator' ? 'local-demo-moderator' : 'local-demo-contributor',
     mode: 'local-demo',
+    groups,
   };
+}
+
+/**
+ * Authorization boundary for moderator-only operations (review queue & approve/reject).
+ * Strictly enforces Cognito `moderators` group membership server-side.
+ */
+export async function requireModeratorAuth(
+  req: IncomingMessage,
+  config: AuthConfig,
+): Promise<AuthContext> {
+  const auth = await requireContributorAuth(req, config);
+  if (!auth.groups.includes(MODERATORS_GROUP)) {
+    throw new ForbiddenError('Moderator role (Cognito moderators group) is required.');
+  }
+  return auth;
 }

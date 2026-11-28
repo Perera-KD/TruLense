@@ -31,6 +31,13 @@ export class UnauthorizedError extends AppError {
   }
 }
 
+export class ForbiddenError extends AppError {
+  constructor(message = 'You do not have permission to perform this operation.') {
+    super(403, 'FORBIDDEN', message);
+    this.name = 'ForbiddenError';
+  }
+}
+
 export class NotFoundError extends AppError {
   constructor(message: string) {
     super(404, 'NOT_FOUND', message);
@@ -39,8 +46,8 @@ export class NotFoundError extends AppError {
 }
 
 export class ConflictError extends AppError {
-  constructor(message: string) {
-    super(409, 'DUPLICATE_EVIDENCE', message);
+  constructor(message: string, code = 'DUPLICATE_EVIDENCE') {
+    super(409, code, message);
     this.name = 'ConflictError';
   }
 }
