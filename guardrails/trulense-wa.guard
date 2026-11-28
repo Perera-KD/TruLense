@@ -19,7 +19,7 @@ rule wa_rel09_bp03_dynamodb_pitr_configured when %ddb_tables !empty {
 # 3. REL05-BP02 (S07.md): Throttle requests / cap concurrency on write & moderation Lambdas.
 let write_functions = Resources.*[
   Type == 'AWS::Serverless::Function'
-  and Properties.Policies[*].Statement[*].Action[*] IN ['dynamodb:PutItem', 'dynamodb:TransactWriteItems']
+  and Properties.Handler == /submitHandler|moderationHandler/
 ]
 
 rule wa_rel05_bp02_write_lambda_reserved_concurrency when %write_functions !empty {
@@ -107,7 +107,7 @@ rule wa_cost02_bp01_required_resource_tags {
 }
 
 # 9. SEC03-BP01 (S02.md): Scope Bedrock InvokeModel permissions to approved model/profile ARNs.
-let bedrock_if_branches = Resources.*[ Type == 'AWS::Serverless::Function' ].Properties.Policies[*].Statement[*].'Fn::If'[1]
+let bedrock_if_branches = Resources.*[ Type == 'AWS::Serverless::Function' ].Properties.Policies[*].Statement[*]['Fn::If'][1]
 
 rule wa_sec03_bp01_bedrock_scoped_arns when %bedrock_if_branches !empty {
   when %bedrock_if_branches.Resource is_string {

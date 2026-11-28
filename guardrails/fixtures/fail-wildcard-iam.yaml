@@ -32,6 +32,7 @@ Resources:
     Type: AWS::Serverless::Function
     Properties:
       FunctionName: trulense-submit-evidence-dev
+      Handler: server/infrastructure/aws/submitHandler.handler
       ReservedConcurrentExecutions: 2
       Policies:
         - Version: '2012-10-17'
