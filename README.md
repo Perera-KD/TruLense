@@ -1,68 +1,196 @@
-# trulense
+# TruLense
+
 ### The Gap Between Promise and Reality
 
-trulense is an AI-powered consumer transparency platform that aims to help people compare what companies promise with what customers actually experience.
+[![CI](https://github.com/Perera-KD/TruLense/actions/workflows/ci.yml/badge.svg)](https://github.com/Perera-KD/TruLense/actions/workflows/ci.yml)
 
-## The Problem
+**TruLense** is an evidence-first consumer transparency platform that compares what companies promise in advertisements and policy terms against customer experiences, independent reports, and structured evidence.
 
-Advertisements and product pages highlight a company's best claims. Customer reviews and other public evidence can tell a different story. Finding and comparing that information takes time.
+- **Repository:** https://github.com/Perera-KD/TruLense
+- **Current Baseline:** Commit `42390ea` — Local full-stack modular monolith complete; AWS deployment not yet started.
 
-## Our Solution
+---
 
-trulense aims to bring company claims and customer experiences together to help users:
+## Table of Contents
 
-- Explore what companies promise.
-- Examine customer experiences and supporting evidence.
-- Identify recurring patterns and contradictions.
-- Compare positive and negative feedback.
-- Understand where promises match—or differ from—reported experiences.
+- [1. Project Overview](#1-project-overview)
+- [2. Development Status](#2-development-status)
+- [3. Features Implemented](#3-features-implemented)
+- [4. Technology Stack](#4-technology-stack)
+- [5. Architecture](#5-architecture)
+- [6. Development and Testing](#6-development-and-testing)
+- [7. AWS Deployment Status](#7-aws-deployment-status)
+- [8. AWS Well-Architected Review](#8-aws-well-architected-review)
+- [9. Roadmap](#9-roadmap)
+- [10. Documentation](#10-documentation)
 
-## The Promise Gap Score
+---
 
-A central feature will be the **Promise Gap Score**: an evidence-linked indicator of the difference between a company's promises and customer experiences.
+## 1. Project Overview
 
-The score will be explainable, with supporting evidence and reasoning. It is a project metric, not a definitive judgment about a company.
+### The Problem
+Advertisements and marketing pages highlight a company's best claims, while customer experiences, billing disputes, and independent reports are scattered across platforms. Finding and comparing promises against reality takes significant effort.
 
-## Planned Technology
+### The Promise Gap Score
+At the center of TruLense is the **Promise Gap Score** (`0` = promises match reality, `100` = severe gap):
+- **Deterministic & Explainable:** Calculated by a pure domain algorithm (`shared/domain/scoreCalculator.ts`) from structured claim alignments and sample-size Bayesian damping—never generated or modified by an AI model.
+- **Evidence-Linked:** Backed by categorized claims, positive and negative customer patterns, and confidence/uncertainty indicators.
+- **Core Principles:** Evidence-first provenance (`demo_seed` vs. `user_submitted`, `demo_sample` vs. `unverified`), balanced analysis of positive and negative feedback, and responsible AI with explicit limitations.
 
-- **AWS Amplify** — frontend hosting and deployment.
-- **Amazon API Gateway** — backend API access.
-- **AWS Lambda** — serverless processing.
-- **Amazon DynamoDB** — data storage.
-- **Amazon Bedrock** — AI-powered analysis and summaries.
-- **Amazon CloudWatch** — monitoring and logs.
+---
 
-These technologies are planned and will be integrated as development progresses.
+## 2. Development Status
 
-## Project Status
+| Area | Status | Notes |
+| :--- | :--- | :--- |
+| **Local Full-Stack App** | **Implemented & Tested** | React frontend + Node.js REST API (`/api/v1/*`) + `LocalJsonStore` |
+| **AWS Code Adapters** | **Implemented (Not Deployed)** | `DynamoDBRepository`, `readHandler`, `submitHandler`, `CognitoJwtVerifier` |
+| **AWS Infrastructure (SAM)** | **Validated in CI (Not Deployed)** | `infra/template.yaml` passes `cfn-lint`, `sam validate --lint`, `sam build` |
+| **Amazon Bedrock Integration** | **Planned** | Currently uses `MockAiAnalyzer` locally; no live Bedrock calls |
+| **Live AWS Resources** | **Not Provisioned** | Zero AWS resources created; \$0.00 cloud spend |
 
-**Phase 2 (Local Full-Stack Foundation).** Includes a React + TypeScript + Vite + Tailwind CSS frontend, a locally runnable Node.js REST API (`/api/v1/*`), shared deterministic Promise Gap Score logic, mock AI analysis boundary, local JSON persistence, and AWS SAM IaC blueprints (`infra/template.yaml`, not deployed).
+---
 
-## Documentation
+## 3. Features Implemented
 
-- [Architecture & Well-Architected Review](docs/ARCHITECTURE.md)
+- **Company Browsing, Search & Profiles:** Search-first discovery, 3-layer progressive disclosure profile, category filters, claim-vs-reality carousel, and side-by-side comparison (2–4 brands with Blind Comparison Mode and Highlight Differences).
+- **Deterministic Promise Gap Score:** Explainable `0–100` gap/alignment scores, confidence levels (`Low` / `Medium` / `High`), and sample-size damping.
+- **Positive & Negative Evidence Patterns:** Balanced perspectives highlighting strongest positive and negative reports alongside source provenance.
+- **Evidence Submission & Deduplication:** Supports `customer_experience`, `advertised_claim`, and `independent_report` (with required `https://` URL), HTML/text sanitization, PII redaction, and SHA-256 content-hash duplicate rejection (`409 Conflict`).
+- **Evidence Provenance & Verification Status:** Preserves `provenance` (`demo_seed`, `user_submitted`, `independent_source`) and `verificationStatus` (`demo_sample`, `unverified`, `pending_review`, `verified`) without claiming unverified submissions are verified.
+- **AI Analysis Boundary (`MockAiAnalyzer`):** Wired via the `AIAnalyzer` interface to `GET /api/v1/companies/:companyId/analysis` with strict `validateAIAnalysisOutput` enforcement (rejects numeric scores, filters hallucinated evidence IDs, isolates AI failures from profile/score endpoints).
+- **Local JSON Persistence:** `LocalJsonStore` with atomic temp-file + rename writes, corruption protection (`LocalStorePersistenceError`), and restart persistence.
+- **Optional Cognito Integration:** Backend RS256 JWKS verification (`CognitoJwtVerifier`) and frontend Authorization Code + PKCE (`S256`) with OAuth `state` validation and token refresh.
+- **Accessible Dialogs & Data-Source Modes:** Keyboard focus trapping (`useDialogFocusTrap`), `Escape` close, focus restoration, and truthful `demo` / `api` / `demo-fallback` UI indicators.
+
+---
+
+## 4. Technology Stack
+
+| Layer | Implemented (Local / Code) | Configured / Planned (AWS) |
+| :--- | :--- | :--- |
+| **Frontend** | React 19, TypeScript, Vite, Tailwind CSS | AWS Amplify Hosting (`amplify.yml`, not deployed) |
+| **Backend** | Node.js 22, TypeScript, zero-dependency `node:http` router | AWS Lambda (`arm64`) + Amazon API Gateway HTTP API |
+| **Persistence** | `LocalJsonStore` (atomic JSON file / in-memory) | `DynamoDBRepository` -> Amazon DynamoDB On-Demand + `GSI1` (not deployed) |
+| **Authentication** | `local-demo` mode + `CognitoJwtVerifier` + PKCE client | Amazon Cognito User Pool & JWT Authorizer (not deployed) |
+| **AI Analysis** | `MockAiAnalyzer` (bounded input, SHA-256 cache) | Amazon Bedrock (`amazon.nova-micro-v1:0`, **planned — not implemented**) |
+| **Observability & IaC** | Structured JSON logger (`ConsoleJsonLogger`), AWS SAM (`infra/template.yaml`) | CloudWatch Logs (7-day retention), Alarms, AWS Budgets (not deployed) |
+
+---
+
+## 5. Architecture
+
+TruLense follows a **4-layer modular monolith** so business logic stays independent of HTTP transport, persistence, and cloud SDKs:
+
+1. **Presentation (`src/`):** React components, `useDialogFocusTrap`, `authService`, and `companyService` with `demo` and `api` modes.
+2. **Application (`server/application/`):** `CompanyService` and `EvidenceService` enforcing validation, deduplication, provenance, and AI output validation.
+3. **Domain (`shared/domain/`, `server/domain/`):** Pure entities, deterministic `calculatePromiseGapScore`, `redactPii`, `sanitizeExternalUrl`, `AIAnalyzer` boundary, and repository interfaces (`CompanyRepository`, `EvidenceRepository`).
+4. **Infrastructure (`server/infrastructure/`):** `app.ts`, `LocalJsonStore`, `DynamoDBRepository`, `MockAiAnalyzer`, `CognitoJwtVerifier`, and Lambda handlers (`readHandler.ts`, `submitHandler.ts`).
+
+```mermaid
+flowchart LR
+  UI["React Frontend (src/) [Implemented]"] -->|"demo mode"| Demo["Static Demo Data [Implemented]"]
+  UI -->|"api mode (REST / PKCE)"| API["Node.js HTTP API / Lambda Handlers [Implemented]"]
+  API --> App["Application Services: CompanyService, EvidenceService [Implemented]"]
+  App --> Domain["Domain: Deterministic Score, PII Redactor, AIAnalyzer Boundary [Implemented]"]
+  App --> LocalDB["LocalJsonStore (Atomic JSON) [Implemented]"]
+  App --> MockAI["MockAiAnalyzer (Local) [Implemented]"]
+  API -.->|"AWS SAM Target (Not Deployed)"| DDB["DynamoDBRepository -> DynamoDB [Code Implemented / Not Deployed]"]
+  App -.->|"Phase 4+ Target"| Bedrock["BedrockAiAnalyzer -> Amazon Bedrock [Planned]"]
+```
+
+---
+
+## 6. Development and Testing
+
+### Prerequisites
+- **Node.js 22+** and **npm**
+
+### Setup & Local Run
+1. **Install dependencies:**
+   ```bash
+   npm install
+   ```
+2. **Configure environment (optional for local demo mode):**
+   Copy `.env.example` to `.env.local` if overriding defaults:
+   - Frontend: `VITE_DATA_MODE` (`demo` default, or `api`), `VITE_API_BASE_URL` (`http://localhost:3001`), and optional `VITE_COGNITO_DOMAIN`, `VITE_COGNITO_CLIENT_ID`, `VITE_COGNITO_REDIRECT_URI`.
+   - Backend: `PORT` (`3001`), `CORS_ALLOWED_ORIGIN` (`http://localhost:5173`), `AUTH_MODE` (`local-demo` or `cognito`), `COGNITO_ISSUER`, `COGNITO_CLIENT_ID`, `TRULENSE_DATA_FILE` (`.local-data/trulense-store.json`).
+3. **Run in Demo Mode (frontend only, no backend required):**
+   ```bash
+   npm run dev
+   ```
+4. **Run Full-Stack Local API Mode:**
+   Start the backend API and frontend dev server in separate terminals (with `VITE_DATA_MODE=api` in `.env.local` for live API mode):
+   ```bash
+   npm run dev:api
+   npm run dev
+   ```
+
+### Verification Commands
+```bash
+npm run lint          # ESLint checks
+npm run typecheck     # Frontend + server TypeScript typecheck
+npm test              # Vitest unit & integration suite
+npm run build         # Production Vite frontend build
+npm run build:lambda  # esbuild bundle for AWS Lambda handlers
+npm audit --omit=dev  # Production dependency vulnerability check
+```
+
+**Latest Local Verification (as of commit `42390ea`):**
+- `npm run lint`: **Passed** (0 errors)
+- `npm run typecheck`: **Passed**
+- `npm test`: **Passed** (`12` test files, `65` tests passed)
+- `npm run build`: **Passed**
+- `npm run build:lambda`: **Passed** (`readHandler.cjs`, `submitHandler.cjs`)
+- `npm audit --omit=dev`: **Passed** (`0` vulnerabilities)
+
+*(These results reflect the latest local verification run at commit `42390ea` and are not a guarantee that future changes pass.)*
+
+---
+
+## 7. AWS Deployment Status
+
+- **Deployment Status:** **Not started.** Zero AWS resources have been provisioned and \$0.00 has been spent.
+- **Target Region:** Asia Pacific (Singapore) — `ap-southeast-1`.
+- **Credit Constraint:** Remaining AWS credit is estimated at approximately **\$80 USD** (subject to confirmation); AWS Budgets alerts are notifications only, not hard spending caps.
+- **Implementation vs. Live Verification:** `DynamoDBRepository` and Lambda handlers are implemented and unit-tested with mocks, **not** verified against live AWS services. Cognito Hosted UI OAuth settings (`UserPoolDomain`, `AllowedOAuthFlows`, `CallbackURLs`) still require deployment configuration, and Amazon Bedrock integration is planned.
+
+---
+
+## 8. AWS Well-Architected Review
+
+- The Agent Toolkit `aws-well-architected-review` skill was installed and invoked earlier in the project.
+- Because live AWS Documentation MCP retrieval (`aws___read_documentation`) was unavailable at the time, the initial review used **disclosed internal knowledge** (`0` live AWS best-practice pages read).
+- That review identified architectural and security findings that informed local improvements (such as Cognito JWT verification, Lambda adapters, cost guardrails, and structured logging).
+- A **live documentation-backed rerun** is still pending AWS Documentation MCP configuration in Antigravity.
+
+---
+
+## 9. Roadmap
+
+1. Configure AWS Documentation MCP and rerun the Well-Architected review with live documentation.
+2. Preserve the verified local baseline.
+3. Deploy the initial AWS architecture (`ap-southeast-1`) upon explicit approval.
+4. Verify live DynamoDB, Lambda, API Gateway, and Cognito integration.
+5. Integrate Amazon Bedrock (`BedrockAiAnalyzer`).
+6. Run the Well-Architected review against the live AWS implementation.
+7. Implement at least one Well-Architected recommendation.
+8. Capture before-and-after evidence for the hackathon submission.
+
+---
+
+## 10. Documentation
+
+- [Architecture Overview](docs/ARCHITECTURE.md)
 - [REST API v1 Specification](docs/API.md)
+- [Deployment & Cost Guide](docs/DEPLOYMENT.md)
 - [Local Development Guide](DEVELOPMENT.md)
 - [Testing Guide](docs/TESTING.md)
+- [Phase 3E CI Validation](docs/PHASE-3E-VALIDATION.md)
+- [Phase 4 Local Completion Plan](docs/PHASE-4-LOCAL-COMPLETION-PLAN.md)
+- [Phase 4E Release-Readiness Report](docs/PHASE-4E-RELEASE-READINESS-REPORT.md)
 - [Architecture Decision Records](docs/adr/)
 
-## Core Principles
+---
 
-- **Evidence first:** Make sources visible.
-- **Balanced analysis:** Consider both positive and negative experiences.
-- **Transparency:** Explain how results are generated.
-- **Fairness:** Distinguish opinions from verified facts.
-- **Responsible AI:** Acknowledge uncertainty and limitations.
-
-## Roadmap
-
-1. Build the initial website.
-2. Create company and product submission functionality.
-3. Gather and organize relevant evidence.
-4. Implement AI-assisted analysis using Amazon Bedrock.
-5. Develop and test the Promise Gap Score.
-6. Deploy and monitor the application on AWS.
-7. Run the AWS Well-Architected review, implement at least one recommendation, and document the improvement.
-
-
-**trulense — Look beyond the promise.**
+**TruLense — Look beyond the promise.**
