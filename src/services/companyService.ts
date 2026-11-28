@@ -1,5 +1,9 @@
 import { getEnvConfig } from '../config/env';
 import { DEMO_COMPANIES } from '../data/demoCompanies';
+import {
+  buildTruLenseEvidenceRecords,
+  TRULENSE_COMPANY_ID,
+} from '../../shared/data/trulenseSelfAudit.ts';
 import type {
   ClaimCategory,
   CompanyAnalysisResponse,
@@ -46,6 +50,9 @@ export interface SubmitEvidenceResult {
 }
 
 function mapDemoInsightsToEvidence(company: DemoCompany): EvidenceRecord[] {
+  if (company.id === TRULENSE_COMPANY_ID) {
+    return buildTruLenseEvidenceRecords('after');
+  }
   return company.insights.map((ins) => ({
     id: ins.id,
     companyId: company.id,

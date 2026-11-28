@@ -1,4 +1,5 @@
 import type { DemoCompany } from '../domain/types.ts';
+import { buildTruLenseDemoCompany } from './trulenseSelfAudit.ts';
 
 export const DEMO_COMPANIES: DemoCompany[] = [
   {
@@ -399,4 +400,5 @@ export const DEMO_COMPANIES: DemoCompany[] = [
       },
     ],
   },
+  buildTruLenseDemoCompany('after'),
 ];

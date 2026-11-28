@@ -1,4 +1,10 @@
 import { useMemo, useRef, useState } from 'react';
+import type { SelfAuditSnapshotKey } from '../../shared/domain/selfAuditTypes.ts';
+import {
+  buildTruLenseDemoCompany,
+  buildTruLenseEvidenceRecords,
+  TRULENSE_COMPANY_ID,
+} from '../../shared/data/trulenseSelfAudit.ts';
 import type { DataSourceMode } from '../services/companyService';
 import type {
   AlignmentStatus,
@@ -21,6 +27,7 @@ import {
   ShapeHelpCircleIcon,
 } from './icons/ShapeIcons';
 import { SourceDrawer } from './SourceDrawer';
+import { TruLenseSelfAuditPanel } from './TruLenseSelfAuditPanel';
 import { VerdictBadge } from './VerdictBadge';
 
 export interface CompanyAnalysisState {
@@ -72,29 +79,52 @@ export function CompanyProfileScreen({
   const [isDrawerOpen, setIsDrawerOpen] = useState(false);
   const [focusedClaimId, setFocusedClaimId] = useState<string | null>(null);
   const [activeSlideIndex, setActiveSlideIndex] = useState(0);
+  const [auditSnapshot, setAuditSnapshot] = useState<SelfAuditSnapshotKey>('after');
   const carouselRef = useRef<HTMLDivElement>(null);
+
+  const isTruLenseSelfAudit = company.id === TRULENSE_COMPANY_ID;
+
+  const displayCompany = useMemo(() => {
+    if (!isTruLenseSelfAudit) return company;
+    if (auditSnapshot === 'after') return company;
+    return buildTruLenseDemoCompany('before');
+  }, [auditSnapshot, company, isTruLenseSelfAudit]);
+
+  const displayEvidenceRecords = useMemo(() => {
+    if (isTruLenseSelfAudit && auditSnapshot === 'before') {
+      return buildTruLenseEvidenceRecords('before');
+    }
+    return evidenceRecords;
+  }, [auditSnapshot, evidenceRecords, isTruLenseSelfAudit]);
 
   const score = useMemo(
     () =>
-      dataSource === 'api' && apiScore
+      dataSource === 'api' && apiScore && !(isTruLenseSelfAudit && auditSnapshot === 'before')
         ? apiScore.score
-        : calculatePromiseGapScore(company.claims, company.evidenceSampleSize),
-    [apiScore, company.claims, company.evidenceSampleSize, dataSource],
+        : calculatePromiseGapScore(displayCompany.claims, displayCompany.evidenceSampleSize),
+    [
+      apiScore,
+      auditSnapshot,
+      dataSource,
+      displayCompany.claims,
+      displayCompany.evidenceSampleSize,
+      isTruLenseSelfAudit,
+    ],
   );
 
   const availableCategories = useMemo(() => {
-    const cats = new Set(company.claims.map((c) => c.category));
+    const cats = new Set(displayCompany.claims.map((c) => c.category));
     return ['all', ...Array.from(cats)] as Array<'all' | ClaimCategory>;
-  }, [company.claims]);
+  }, [displayCompany.claims]);
 
   const effectiveCategory = availableCategories.includes(selectedCategory)
     ? selectedCategory
     : 'all';
 
   const filteredClaims = useMemo(() => {
-    if (effectiveCategory === 'all') return company.claims;
-    return company.claims.filter((c) => c.category === effectiveCategory);
-  }, [company.claims, effectiveCategory]);
+    if (effectiveCategory === 'all') return displayCompany.claims;
+    return displayCompany.claims.filter((c) => c.category === effectiveCategory);
+  }, [displayCompany.claims, effectiveCategory]);
 
   const safeSlideIndex = Math.min(activeSlideIndex, Math.max(filteredClaims.length - 1, 0));
 
@@ -143,12 +173,12 @@ export function CompanyProfileScreen({
   };
 
   const topPositive = useMemo(
-    () => evidenceRecords.find((e) => e.polarity === 'positive') ?? null,
-    [evidenceRecords],
+    () => displayEvidenceRecords.find((e) => e.polarity === 'positive') ?? null,
+    [displayEvidenceRecords],
   );
   const topNegative = useMemo(
-    () => evidenceRecords.find((e) => e.polarity === 'negative') ?? null,
-    [evidenceRecords],
+    () => displayEvidenceRecords.find((e) => e.polarity === 'negative') ?? null,
+    [displayEvidenceRecords],
   );
 
   const overallStatus = getOverallVerdictStatus(score.gapScore);
@@ -194,20 +224,20 @@ export function CompanyProfileScreen({
         <div className="flex flex-col justify-between gap-6 md:flex-row md:items-start">
           <div className="min-w-0 max-w-2xl">
             <div className="flex flex-wrap items-center gap-2 text-xs font-semibold text-[#475569] uppercase">
-              <span className="text-[#1D4ED8]">{company.industry}</span>
+              <span className="text-[#1D4ED8]">{displayCompany.industry}</span>
               <span aria-hidden="true">·</span>
-              <span>{company.lastUpdatedLabel}</span>
+              <span>{displayCompany.lastUpdatedLabel}</span>
               <span
                 data-testid="company-dataset-badge"
                 className="rounded-full border border-slate-200 bg-slate-100 px-2.5 py-0.5 text-[11px] font-medium normal-case text-slate-600"
               >
-                {getDatasetBadgeLabel(dataSource, company.isDemoData)}
+                {getDatasetBadgeLabel(dataSource, displayCompany.isDemoData)}
               </span>
             </div>
             <h1 className="font-story mt-2 text-3xl font-bold tracking-tight text-[#0F172A] sm:text-4xl">
-              {company.name}
+              {displayCompany.name}
             </h1>
-            <p className="mt-2 text-sm leading-relaxed text-[#475569]">{company.tagline}</p>
+            <p className="mt-2 text-sm leading-relaxed text-[#475569]">{displayCompany.tagline}</p>
           </div>
 
           <div className="flex shrink-0 flex-col items-start gap-2 rounded-md border border-[#E2E8F0] bg-[#F4F6F9] p-4 md:items-end">
@@ -230,7 +260,7 @@ export function CompanyProfileScreen({
           <div className="inline-flex items-center rounded-full border border-[#E2E8F0] bg-[#F4F6F9] px-3 py-1.5">
             <ConfidenceIndicator
               level={score.confidenceLevel}
-              sampleSize={company.evidenceSampleSize}
+              sampleSize={displayCompany.evidenceSampleSize}
             />
           </div>
 
@@ -355,6 +385,14 @@ export function CompanyProfileScreen({
           </div>
         </div>
       </div>
+
+      {isTruLenseSelfAudit && (
+        <TruLenseSelfAuditPanel
+          activeSnapshot={auditSnapshot}
+          onSelectSnapshot={setAuditSnapshot}
+          onInspectClaim={openClaimDrawer}
+        />
+      )}
 
       {evidenceError && (
         <div
@@ -612,10 +650,11 @@ export function CompanyProfileScreen({
 
       <SourceDrawer
         isOpen={isDrawerOpen}
-        company={company}
+        company={displayCompany}
         score={score}
-        evidenceRecords={evidenceRecords}
+        evidenceRecords={displayEvidenceRecords}
         focusedClaimId={focusedClaimId}
+        auditSnapshot={auditSnapshot}
         onSelectClaim={setFocusedClaimId}
         onClose={() => setIsDrawerOpen(false)}
       />

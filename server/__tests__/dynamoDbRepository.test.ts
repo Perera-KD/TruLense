@@ -288,12 +288,12 @@ describe('DynamoDBRepository', () => {
 });
 
 describe('Idempotent demo-company seeder', () => {
-  it('seeds all 4 demo companies and insights on first run, and skips existing items on repeat runs', async () => {
+  it('seeds all 5 demo companies and insights on first run, and skips existing items on repeat runs', async () => {
     const send = vi.fn().mockResolvedValue({});
     const summaryFirst = await seedDemoCompanies({ send }, 'trulense-core-dev');
-    expect(summaryFirst.seededCompanies).toBe(4);
+    expect(summaryFirst.seededCompanies).toBe(5);
     expect(summaryFirst.skippedCompanies).toBe(0);
-    expect(summaryFirst.seededEvidence).toBe(16);
+    expect(summaryFirst.seededEvidence).toBe(20);
     expect(summaryFirst.skippedEvidence).toBe(0);
 
     const condErr = Object.assign(new Error('Conditional check failed'), {
@@ -302,9 +302,9 @@ describe('Idempotent demo-company seeder', () => {
     const sendSkip = vi.fn().mockRejectedValue(condErr);
     const summaryRepeat = await seedDemoCompanies({ send: sendSkip }, 'trulense-core-dev');
     expect(summaryRepeat.seededCompanies).toBe(0);
-    expect(summaryRepeat.skippedCompanies).toBe(4);
+    expect(summaryRepeat.skippedCompanies).toBe(5);
     expect(summaryRepeat.seededEvidence).toBe(0);
-    expect(summaryRepeat.skippedEvidence).toBe(16);
+    expect(summaryRepeat.skippedEvidence).toBe(20);
   });
 });
 

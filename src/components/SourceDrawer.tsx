@@ -1,5 +1,10 @@
 import { useRef } from 'react';
 import { createPortal } from 'react-dom';
+import type { SelfAuditSnapshotKey } from '../../shared/domain/selfAuditTypes.ts';
+import {
+  TRULENSE_COMPANY_ID,
+  TRULENSE_SELF_AUDIT,
+} from '../../shared/data/trulenseSelfAudit.ts';
 import { useDialogFocusTrap } from '../hooks/useDialogFocusTrap';
 import type { DemoCompany, DeterministicScoreResult, EvidenceRecord } from '../types/trulense';
 import { CLAIM_CATEGORY_LABELS } from '../styles/tokens';
@@ -14,6 +19,7 @@ interface SourceDrawerProps {
   score: DeterministicScoreResult;
   evidenceRecords: EvidenceRecord[];
   focusedClaimId: string | null;
+  auditSnapshot?: SelfAuditSnapshotKey;
   onSelectClaim: (claimId: string | null) => void;
   onClose: () => void;
 }
@@ -28,6 +34,7 @@ export function SourceDrawer({
   score,
   evidenceRecords,
   focusedClaimId,
+  auditSnapshot = 'after',
   onSelectClaim,
   onClose,
 }: SourceDrawerProps) {
@@ -137,6 +144,62 @@ export function SourceDrawer({
               </p>
             </div>
           )}
+
+          {/* Well-Architected Ledger Findings & Remediation (TruLense Self-Audit) */}
+          {company.id === TRULENSE_COMPANY_ID && (() => {
+            const snap = TRULENSE_SELF_AUDIT.snapshots[auditSnapshot];
+            const auditClaim = focusedClaimId
+              ? snap.claims.find((c) => c.claimId === focusedClaimId) ?? null
+              : null;
+            const rowsToShow = auditClaim
+              ? auditClaim.ledgerRows
+              : snap.claims.flatMap((c) => c.ledgerRows);
+
+            return (
+              <div data-testid="ledger-findings-drawer-section" className="space-y-3">
+                <h3 className="text-xs font-semibold tracking-wide text-[#1D4ED8] uppercase">
+                  Well-Architected Ledger Findings ({rowsToShow.length} rows · {snap.runId})
+                </h3>
+
+                {auditClaim && auditClaim.remediationEvidence.length > 0 && (
+                  <div className="rounded-md border border-[#0D9488]/35 bg-[#0D9488]/5 p-3 text-xs">
+                    <p className="font-semibold text-[#0F766E]">Documented Remediation Evidence</p>
+                    <ul className="mt-1 list-disc space-y-1 pl-4 text-[#0F172A]">
+                      {auditClaim.remediationEvidence.map((item) => (
+                        <li key={item}>{item}</li>
+                      ))}
+                    </ul>
+                  </div>
+                )}
+
+                <ul className="space-y-2">
+                  {rowsToShow.map((row) => (
+                    <li
+                      key={`${row.sourceFile}-${row.bpId}`}
+                      className="rounded-md border border-[#E2E8F0] bg-white p-3 text-xs"
+                    >
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <span className="font-mono font-semibold text-[#0F172A]">
+                          {row.bpId} · {row.ledgerStatus}
+                        </span>
+                        <span className="text-[11px] text-[#475569]">
+                          Risk: {row.riskLevel} · {row.retrievalMethod}
+                        </span>
+                      </div>
+                      <p className="mt-1 font-semibold text-[#0F172A]">{row.bpTitle}</p>
+                      <p className="mt-1 text-[#475569]">
+                        <strong>Evidence:</strong> {row.observedEvidence}
+                      </p>
+                      <p className="mt-1 text-[#475569]">
+                        <strong>Recommendation:</strong> {row.recommendation}
+                      </p>
+                      <p className="mt-1 font-mono text-[11px] text-[#1D4ED8]">{row.sourceFile}</p>
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            );
+          })()}
 
           {/* Raw Customer Quotes */}
           <div>

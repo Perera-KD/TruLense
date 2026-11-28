@@ -1,5 +1,16 @@
 # Well-Architected Review: TruLense
 
+> **Reconciliation Notice (2026-11-28):** This document preserves the original **Before** review (`20261128T044300Z-trul`, also archived unchanged at `aws-well-architected-review-report.prev-20261128T100604Z.md`) and reconciles it with the subsequent **After** review ledger (`20261128T100604Z-tl4e`).
+>
+> - **Before (`20261128T044300Z-trul`):** `2026-11-28T04:43:00Z` · `internal_knowledge_disclosed` (`0 / N` live BP pages read) · Phase 2 local baseline.
+> - **After (`20261128T100604Z-tl4e`):** `2026-11-28T10:06:04Z` · `mcp_read` (live AWS Documentation MCP) across **37 shards** (`aws-well-architected-review-ledger/S01.md`–`S36.md`, `S43.md`; **154** BP rows: `8` Implemented, `100` Partially Implemented, `21` Not Implemented, `19` Cannot Determine, `6` Not Applicable).
+> - **Known Ledger Gaps:** Shards `S37`–`S42` are absent from `aws-well-architected-review-ledger/`, and a full standalone markdown report for `20261128T100604Z-tl4e` has not been synthesized. Zero AWS resources are deployed (`$0.00` spend).
+> - **Self-Audit Deterministic Score (via `shared/domain/scoreCalculator.ts`):** Before = `45%` match (Gap `55/100`, `13` mapped rows, `Low` confidence) → After = `57%` match (Gap `43/100`, `20` mapped rows, `Low` confidence).
+
+---
+
+## Historical Baseline Report (`20261128T044300Z-trul`)
+
 > **Classification: CONFIDENTIAL** — This report contains sensitive infrastructure details and unremediated security findings. Restrict distribution to authorized personnel. Do not post to broadly visible channels or ticketing systems without explicit approval.
 
 ## Coverage Audit

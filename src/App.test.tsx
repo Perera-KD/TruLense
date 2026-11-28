@@ -15,10 +15,10 @@ describe('Trulense App (Refactored 3-Layer Presentation)', () => {
     ).toBeInTheDocument();
     expect(screen.getByText(/Scope note: Demo dataset covering/i)).toBeInTheDocument();
 
-    // 5 per page initially, 8 total revealed via "Show 3 more (Show all 8)"
-    expect(screen.getByText('BrightLine Fiber')).toBeInTheDocument();
+    // 5 per page initially, 9 total revealed via "Show 4 more (Show all 9)"
+    expect(screen.getByText('TruLense (Self-Audit)')).toBeInTheDocument();
     expect(screen.queryByText('Veritas Backup')).not.toBeInTheDocument();
-    await user.click(screen.getByRole('button', { name: /Show 3 more \(Show all 8\)/i }));
+    await user.click(screen.getByRole('button', { name: /Show 4 more \(Show all 9\)/i }));
     expect(screen.getByText('Veritas Backup')).toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: /Show less/i }));
     expect(screen.queryByText('Veritas Backup')).not.toBeInTheDocument();

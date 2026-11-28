@@ -41,7 +41,7 @@ describe('Lambda adapters & SAM template readiness', () => {
     expect(res.headers['X-Content-Type-Options']).toBe('nosniff');
     expect(res.headers['X-Frame-Options']).toBe('DENY');
     const body = JSON.parse(res.body) as { count: number };
-    expect(body.count).toBe(4);
+    expect(body.count).toBe(5);
   });
 
   it('submitHandler enforces Cognito JWT sub claim and validates payload', async () => {
@@ -234,6 +234,6 @@ describe('Lambda adapters & SAM template readiness', () => {
       requestContext: { http: { method: 'GET' } },
     });
     expect(readRes.statusCode).toBe(200);
-    expect((JSON.parse(readRes.body) as { count: number }).count).toBe(4);
+    expect((JSON.parse(readRes.body) as { count: number }).count).toBe(5);
   });
 });

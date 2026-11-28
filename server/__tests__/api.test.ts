@@ -61,7 +61,8 @@ describe('trulense REST API v1', () => {
     expect(listRes.headers.get('x-content-type-options')).toBe('nosniff');
     expect(listRes.headers.get('x-frame-options')).toBe('DENY');
     const listBody = (await listRes.json()) as { count: number; data: Array<{ id: string }> };
-    expect(listBody.count).toBe(4);
+    expect(listBody.count).toBe(5);
+    expect(listBody.data.some((c) => c.id === 'comp-trulense')).toBe(true);
 
     const searchRes = await fetch(`${baseUrl}/api/v1/companies?q=SwiftPay`);
     const searchBody = (await searchRes.json()) as { count: number; data: Array<{ id: string }> };
