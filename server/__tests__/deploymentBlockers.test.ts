@@ -122,15 +122,15 @@ describe('Deployment blocker fixes verification', () => {
     expect(stagedSubmit.statusCode).toBe(201);
   });
 
-  it('generates exact non-wildcard CSP headers and removes wildcard hosts from amplify.yml', () => {
+  it('removes conflicting static CSP headers from amplify.yml and generates exact non-wildcard CSP headers', () => {
     const amplifyYml = readFileSync(resolve(root, 'amplify.yml'), 'utf8');
+    expect(amplifyYml).not.toContain('customHeaders:');
+    expect(amplifyYml).not.toContain('Content-Security-Policy');
+    expect(amplifyYml).not.toContain("connect-src 'self'");
     expect(amplifyYml).not.toContain('*.execute-api');
     expect(amplifyYml).not.toContain('*.amazoncognito.com');
     expect(amplifyYml).not.toContain('unsafe-inline');
     expect(amplifyYml).not.toContain('unsafe-eval');
-    expect(amplifyYml).toContain("object-src 'none'");
-    expect(amplifyYml).toContain("base-uri 'self'");
-    expect(amplifyYml).toContain('https://fonts.gstatic.com');
 
     const csp = buildCspPolicy({
       apiUrl: 'https://abc123.execute-api.ap-southeast-1.amazonaws.com/v1',
@@ -159,7 +159,7 @@ describe('Deployment blocker fixes verification', () => {
     expect(yaml).toContain('Strict-Transport-Security');
   });
 
-  it('keeps default Lambda reserved concurrency within AccountLambdaConcurrencyBudget (8 <= 10)', () => {
+  it('disables Lambda reserved concurrency by default while keeping opt-in parameters within budget', () => {
     const template = readFileSync(resolve(root, 'infra/template.yaml'), 'utf8');
     const getDefault = (param: string): number => {
       const m = template.match(new RegExp(`${param}:[\\s\\S]*?Default:\\s*(\\d+)`));
@@ -174,8 +174,9 @@ describe('Deployment blocker fixes verification', () => {
 
     expect(budget).toBe(10);
     expect(readCap + submitCap + modCap).toBeLessThanOrEqual(budget);
-    expect(template).toContain('EnableReservedConcurrency:');
+    expect(template).toMatch(/EnableReservedConcurrency:[\s\S]*?Default:\s*'false'/);
     expect(template).toContain('UseReservedConcurrency: !Equals [!Ref EnableReservedConcurrency, \'true\']');
+    expect(template).toContain('- !Ref AWS::NoValue');
     expect(DEFAULT_BEDROCK_MODEL_ID).toBe('apac.amazon.nova-micro-v1:0');
     expect(template).toContain('Default: apac.amazon.nova-micro-v1:0');
   });

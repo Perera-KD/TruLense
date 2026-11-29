@@ -37,9 +37,9 @@ Parameters:
     Description: Total Lambda concurrency budget available in the target AWS account (e.g. 10 for new accounts, or 0 if disabling reserved concurrency).
   EnableReservedConcurrency:
     Type: String
-    Default: 'true'
+    Default: 'false'
     AllowedValues: ['true', 'false']
-    Description: Enable per-function ReservedConcurrentExecutions (set 'false' on low-quota accounts; API Gateway throttling remains active).
+    Description: Enable per-function ReservedConcurrentExecutions (disabled by default; enable only after verifying account Lambda concurrency quota; API Gateway throttling remains active).
   ReadReservedConcurrentExecutions:
     Type: Number
     Default: 4

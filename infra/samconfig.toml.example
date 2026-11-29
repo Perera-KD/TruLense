@@ -7,8 +7,8 @@ resolve_s3 = true
 s3_prefix = "trulense-dev"
 region = "ap-southeast-1"
 capabilities = "CAPABILITY_IAM"
-# Stage A dev example (total reserved concurrency = 4 + 2 + 2 = 8 <= AccountLambdaConcurrencyBudget=10)
-parameter_overrides = "EnvironmentName=dev CorsAllowedOrigin=http://localhost:5173 CognitoCallbackUrl=http://localhost:5173 CognitoLogoutUrl=http://localhost:5173 AccountLambdaConcurrencyBudget=10 EnableReservedConcurrency=true ReadReservedConcurrentExecutions=4 SubmitReservedConcurrentExecutions=2 ModerationReservedConcurrentExecutions=2 EnableBedrock=false"
+# Stage A dev example (reserved concurrency disabled by default via EnableReservedConcurrency=false)
+parameter_overrides = "EnvironmentName=dev CorsAllowedOrigin=http://localhost:5173 CognitoCallbackUrl=http://localhost:5173 CognitoLogoutUrl=http://localhost:5173 EnableReservedConcurrency=false EnableBedrock=false"
 
 [prod.deploy.parameters]
 stack_name = "trulense-prod"
@@ -16,4 +16,5 @@ resolve_s3 = true
 s3_prefix = "trulense-prod"
 region = "ap-southeast-1"
 capabilities = "CAPABILITY_IAM"
-parameter_overrides = "EnvironmentName=prod CorsAllowedOrigin=https://REPLACE_WITH_AMPLIFY_DOMAIN.amplifyapp.com CognitoCallbackUrl=https://REPLACE_WITH_AMPLIFY_DOMAIN.amplifyapp.com CognitoLogoutUrl=https://REPLACE_WITH_AMPLIFY_DOMAIN.amplifyapp.com BudgetAlertEmail=REPLACE_WITH_OWNER_EMAIL AlarmNotificationEmail=REPLACE_WITH_OWNER_EMAIL AccountLambdaConcurrencyBudget=10 EnableReservedConcurrency=true ReadReservedConcurrentExecutions=4 SubmitReservedConcurrentExecutions=2 ModerationReservedConcurrentExecutions=2 EnableBedrock=false"
+# Substitute your actual deployed Amplify <branch> (e.g. main) and <app-id>: https://<branch>.<app-id>.amplifyapp.com
+parameter_overrides = "EnvironmentName=prod CorsAllowedOrigin=https://REPLACE_WITH_BRANCH.REPLACE_WITH_APP_ID.amplifyapp.com CognitoCallbackUrl=https://REPLACE_WITH_BRANCH.REPLACE_WITH_APP_ID.amplifyapp.com CognitoLogoutUrl=https://REPLACE_WITH_BRANCH.REPLACE_WITH_APP_ID.amplifyapp.com BudgetAlertEmail=REPLACE_WITH_OWNER_EMAIL AlarmNotificationEmail=REPLACE_WITH_OWNER_EMAIL EnableReservedConcurrency=false EnableBedrock=false"
