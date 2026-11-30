@@ -1,0 +1,107 @@
+1
+00:00:00,000 --> 00:00:05,294
+How do you know whether a company's promises match what its customers actually experience?
+
+2
+00:00:05,294 --> 00:00:09,471
+Marketing pages highlight best-case claims while real customer friction
+
+3
+00:00:09,471 --> 00:00:12,176
+billing surprises slow support and policy gaps
+
+4
+00:00:12,176 --> 00:00:14,824
+stays scattered across forums and fine print.
+
+5
+00:00:14,824 --> 00:00:18,000
+Consumers shouldn't have to piece that together alone.
+
+6
+00:00:18,400 --> 00:00:19,263
+Meet TruLense.
+
+7
+00:00:19,263 --> 00:00:21,604
+Don't just read what companies promise
+
+8
+00:00:21,604 --> 00:00:24,931
+see how those promises compare with customer evidence.
+
+9
+00:00:24,931 --> 00:00:40,088
+TruLense organizes advertised claims alongside positive and negative customer experiences scores each claim as fulfilled partial contradicted or insufficient and calculates a transparent Promise Gap Score using a deterministic versioned algorithm
+
+10
+00:00:40,088 --> 00:00:42,060
+without relying on black-box AI.
+
+11
+00:00:42,460 --> 00:01:02,882
+Under the hood TruLense runs on a cost-conscious AWS serverless architecture: a React frontend on AWS Amplify Hosting Amazon Cognito for contributor authentication API Gateway HTTP API routing to three Node.js 22 Lambda functions on Graviton2 and an on-demand DynamoDB single-table store
+
+12
+00:01:02,882 --> 00:01:06,440
+all defined in AWS SAM with CloudWatch monitoring.
+
+13
+00:01:06,840 --> 00:01:16,199
+To harden the workload before judging we ran the Agent Toolkit Well-Architected Review skill against our codebase SAM template and live AWS account.
+
+14
+00:01:16,199 --> 00:01:20,372
+Across 12 findings one High-severity security gap stood out: F-03.
+
+15
+00:01:20,372 --> 00:01:30,552
+Our moderation Lambda needed to query DynamoDB's GSI1 index but both the Lambda permissions boundary and the function's IAM policy only listed the base table ARN
+
+16
+00:01:30,552 --> 00:01:34,220
+creating an authorization gap that could block moderation.
+
+17
+00:01:34,620 --> 00:01:39,302
+We prioritized F-03 because it directly protected a core trust workflow.
+
+18
+00:01:39,302 --> 00:01:45,090
+Before the fix the permissions boundary and moderation policy omitted the GSI1 index ARN.
+
+19
+00:01:45,090 --> 00:01:55,430
+We updated TruLenseLambdaPermissionsBoundary to version 3 and added the GSI1 resource ARN to ModerateEvidenceFunction in our SAM template then deployed to AWS.
+
+20
+00:01:55,830 --> 00:02:06,979
+Post-deploy IAM policy simulation returned allowed for GSI1 queries our live API returned HTTP 200 and end-to-end contributor submission and moderator approval succeeded
+
+21
+00:02:06,979 --> 00:02:13,180
+persisting the approved test record in DynamoDB without altering the deterministic demo score.
+
+22
+00:02:13,580 --> 00:02:23,411
+Back in the live Amplify app consumers can compare brands side by side toggle Blind Comparison Mode to reduce brand bias and even inspect TruLense's own self-audit.
+
+23
+00:02:23,411 --> 00:02:32,403
+Fixing F-03 ensures that when real contributors submit evidence and moderators verify it the moderation queue works reliably under least-privilege IAM
+
+24
+00:02:32,403 --> 00:02:35,280
+turning architectural rigor into consumer trust.
+
+25
+00:02:35,680 --> 00:02:41,785
+TruLense brings company promises and customer evidence together so consumers can make more informed decisions.
+
+26
+00:02:41,785 --> 00:02:43,506
+We didn't just build a product.
+
+27
+00:02:43,506 --> 00:02:46,170
+We used the review to make the product stronger.
