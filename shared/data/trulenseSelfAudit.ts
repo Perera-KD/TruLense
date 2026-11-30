@@ -15,7 +15,7 @@ export const TRULENSE_COMPANY_ID = 'comp-trulense';
  * Traceable self-audit dataset for "TruLense: Auditing Its Own Promises".
  *
  * Every claim comes from README.md / docs/ARCHITECTURE.md / docs/PHASE-3E-VALIDATION.md.
- * Every Before status comes from docs/well-architected/report.md
+ * Every Before status comes from docs/hackathon/HISTORICAL_BASELINE_EVIDENCE.md
  * (Run ID: 20261128T044300Z-trul, internal_knowledge_disclosed, 0 BP pages read).
  * Every After status comes from aws-well-architected-review-ledger/S01.md..S43.md
  * (Run ID: 20261128T100604Z-tl4e, mcp_read via AWS Documentation MCP).
@@ -31,7 +31,7 @@ export const TRULENSE_SELF_AUDIT: TruLenseSelfAudit = {
   documentationLimitations: [
     'Zero AWS resources are deployed ($0.00 spend); live runtime, CloudTrail, Access Analyzer, and Bedrock checks remain Cannot Determine / unverified.',
     'The After review ledger (20261128T100604Z-tl4e) contains 37 verified mcp_read shards (S01.md–S36.md, S43.md); shards S37–S42 are absent from the repository.',
-    'docs/well-architected/report.md reconciles the 20261128T044300Z-trul baseline with the 20261128T100604Z-tl4e ledger summary (154 BP rows), while a full standalone report for 20261128T100604Z-tl4e has not been synthesized.',
+    'docs/hackathon/HISTORICAL_BASELINE_EVIDENCE.md reconciles the 20261128T044300Z-trul baseline with the 20261128T100604Z-tl4e ledger summary (154 BP rows), while a full standalone report for 20261128T100604Z-tl4e has not been synthesized.',
     'Mapped sample size equals the exact count of ledger rows linked to TruLense’s 5 audited promises (13 rows Before; 20 rows After), keeping Confidence at Low.',
   ],
   snapshots: {
@@ -43,7 +43,7 @@ export const TRULENSE_SELF_AUDIT: TruLenseSelfAudit = {
       retrievalMethod: 'internal_knowledge_disclosed',
       methodologySummary:
         'Disclosed Degraded Title-Based Full Review using internal knowledge (0 / N live AWS BP pages read; 24 recalled capabilities; 9 findings: 0 Critical, 3 High, 4 Medium, 2 Low; Overall Maturity 2/5).',
-      sourceDocument: 'docs/well-architected/report.md',
+      sourceDocument: 'docs/hackathon/HISTORICAL_BASELINE_EVIDENCE.md',
       workloadStateLabel: 'Phase 2 Local Full-Stack (Pre-Remediation)',
       claims: [
         {
@@ -60,7 +60,7 @@ export const TRULENSE_SELF_AUDIT: TruLenseSelfAudit = {
           remediationEvidence: [],
           ledgerRows: [
             {
-              sourceFile: 'docs/well-architected/report.md',
+              sourceFile: 'docs/hackathon/HISTORICAL_BASELINE_EVIDENCE.md',
               bpId: 'OPS01',
               bpTitle: 'Observability & Telemetry (unverified)',
               ledgerStatus: 'Partially Implemented',
@@ -72,7 +72,7 @@ export const TRULENSE_SELF_AUDIT: TruLenseSelfAudit = {
                 'Add a zero-dependency structured JSON logger locally and add CloudWatch Alarms + AWS::Budgets::Budget to infra/template.yaml.',
             },
             {
-              sourceFile: 'docs/well-architected/report.md',
+              sourceFile: 'docs/hackathon/HISTORICAL_BASELINE_EVIDENCE.md',
               bpId: 'OPS08',
               bpTitle: 'Workload Metrics & Alerts (unverified)',
               ledgerStatus: 'Not Implemented',
@@ -82,7 +82,7 @@ export const TRULENSE_SELF_AUDIT: TruLenseSelfAudit = {
               recommendation: 'Add CloudWatch Error Alarms in infra/template.yaml before deployment.',
             },
             {
-              sourceFile: 'docs/well-architected/report.md',
+              sourceFile: 'docs/hackathon/HISTORICAL_BASELINE_EVIDENCE.md',
               bpId: 'SEC04',
               bpTitle: 'Detection & Audit Logging (unverified)',
               ledgerStatus: 'Not Implemented',
@@ -109,7 +109,7 @@ export const TRULENSE_SELF_AUDIT: TruLenseSelfAudit = {
           remediationEvidence: [],
           ledgerRows: [
             {
-              sourceFile: 'docs/well-architected/report.md',
+              sourceFile: 'docs/hackathon/HISTORICAL_BASELINE_EVIDENCE.md',
               bpId: 'SEC03',
               bpTitle: 'Permissions & Least Privilege (unverified)',
               ledgerStatus: 'Implemented',
@@ -120,7 +120,7 @@ export const TRULENSE_SELF_AUDIT: TruLenseSelfAudit = {
               recommendation: 'Maintain scoped IAM policies per Lambda.',
             },
             {
-              sourceFile: 'docs/well-architected/report.md',
+              sourceFile: 'docs/hackathon/HISTORICAL_BASELINE_EVIDENCE.md',
               bpId: 'SEC02',
               bpTitle: 'Identities & Authentication (unverified)',
               ledgerStatus: 'Partially Implemented',
@@ -147,7 +147,7 @@ export const TRULENSE_SELF_AUDIT: TruLenseSelfAudit = {
           remediationEvidence: [],
           ledgerRows: [
             {
-              sourceFile: 'docs/well-architected/report.md',
+              sourceFile: 'docs/hackathon/HISTORICAL_BASELINE_EVIDENCE.md',
               bpId: 'OPS02',
               bpTitle: 'Organization & CI Governance (unverified)',
               ledgerStatus: 'Implemented',
@@ -158,7 +158,7 @@ export const TRULENSE_SELF_AUDIT: TruLenseSelfAudit = {
               recommendation: 'Continue gating merges on CI checks.',
             },
             {
-              sourceFile: 'docs/well-architected/report.md',
+              sourceFile: 'docs/hackathon/HISTORICAL_BASELINE_EVIDENCE.md',
               bpId: 'OPS04',
               bpTitle: 'Deployment & IaC Readiness (unverified)',
               ledgerStatus: 'Partially Implemented',
@@ -170,7 +170,7 @@ export const TRULENSE_SELF_AUDIT: TruLenseSelfAudit = {
                 'Add YAML/CFN validation in CI and build thin Lambda adapters when entering Phase 3.',
             },
             {
-              sourceFile: 'docs/well-architected/report.md',
+              sourceFile: 'docs/hackathon/HISTORICAL_BASELINE_EVIDENCE.md',
               bpId: 'REL11',
               bpTitle: 'Testing & Fault Isolation (unverified)',
               ledgerStatus: 'Partially Implemented',
@@ -196,7 +196,7 @@ export const TRULENSE_SELF_AUDIT: TruLenseSelfAudit = {
           remediationEvidence: [],
           ledgerRows: [
             {
-              sourceFile: 'docs/well-architected/report.md',
+              sourceFile: 'docs/hackathon/HISTORICAL_BASELINE_EVIDENCE.md',
               bpId: 'REL04',
               bpTitle: 'Distributed Failure & Idempotency (unverified)',
               ledgerStatus: 'Partially Implemented',
@@ -207,7 +207,7 @@ export const TRULENSE_SELF_AUDIT: TruLenseSelfAudit = {
               recommendation: 'Add SHA-256 content-hash deduplication locally in EvidenceService.',
             },
             {
-              sourceFile: 'docs/well-architected/report.md',
+              sourceFile: 'docs/hackathon/HISTORICAL_BASELINE_EVIDENCE.md',
               bpId: 'COST02',
               bpTitle: 'Usage & AI Spend Controls (unverified)',
               ledgerStatus: 'Partially Implemented',
@@ -218,7 +218,7 @@ export const TRULENSE_SELF_AUDIT: TruLenseSelfAudit = {
               recommendation: 'Enforce input truncation and hash-based skip logic in server/.',
             },
             {
-              sourceFile: 'docs/well-architected/report.md',
+              sourceFile: 'docs/hackathon/HISTORICAL_BASELINE_EVIDENCE.md',
               bpId: 'SEC08',
               bpTitle: 'Data Protection & Privacy (unverified)',
               ledgerStatus: 'Partially Implemented',
@@ -244,7 +244,7 @@ export const TRULENSE_SELF_AUDIT: TruLenseSelfAudit = {
           remediationEvidence: [],
           ledgerRows: [
             {
-              sourceFile: 'docs/well-architected/report.md',
+              sourceFile: 'docs/hackathon/HISTORICAL_BASELINE_EVIDENCE.md',
               bpId: 'FND01-FND03',
               bpTitle: 'Cloud Foundations (unverified)',
               ledgerStatus: 'Cannot Determine',
@@ -254,7 +254,7 @@ export const TRULENSE_SELF_AUDIT: TruLenseSelfAudit = {
               recommendation: 'Assess org-level controls once AWS account/org access is in scope.',
             },
             {
-              sourceFile: 'docs/well-architected/report.md',
+              sourceFile: 'docs/hackathon/HISTORICAL_BASELINE_EVIDENCE.md',
               bpId: 'REL09',
               bpTitle: 'Backups & Persistence Durability (unverified)',
               ledgerStatus: 'Not Implemented',
