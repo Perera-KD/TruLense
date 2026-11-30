@@ -1,5 +1,7 @@
 # TruLense — Pre-Deployment Security & Readiness Audit (`ap-southeast-1`)
 
+> **Historical Pre-Deployment Snapshot (`2026-11-28`):** This document records the repository's pre-deployment state prior to AWS provisioning. For the current live deployment state (backend `trulense-dev` + AWS Amplify Hosting live, `EnableBedrock=false`, CloudTrail unconfigured), see [README.md](../README.md) and [docs/hackathon/EVIDENCE_INDEX.md](hackathon/EVIDENCE_INDEX.md).
+
 - **Audit Date:** 2026-11-28
 - **Target AWS Region:** `ap-southeast-1` (Asia Pacific — Singapore)
 - **Baseline Commit:** `58ae13f` (`verify` and `iac-validate` passing in CI run `46170771238`)

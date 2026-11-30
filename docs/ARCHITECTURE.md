@@ -1,5 +1,7 @@
 # TruLense Architecture (Phase 3A)
 
+> **Historical Phase 3A Note:** The Phase 3A trade-off note in Section 6 predates the formal `2026-11-30` Agent Toolkit Well-Architected Review. See [docs/hackathon/WELL_ARCHITECTED_REVIEW.md](hackathon/WELL_ARCHITECTED_REVIEW.md) for the executed review summary.
+
 ## 1. Modular 4-Layer Architecture
 
 TruLense uses a **modular monolith** organized into four explicit layers so business logic stays independent of HTTP transport, persistence, and AWS SDKs:

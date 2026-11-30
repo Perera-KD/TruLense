@@ -12,6 +12,9 @@ dist
 dist-lambda
 dist-ssr
 .aws-sam
+infra/samconfig.toml
+docs/aws-well-architected-review.md
+docs/well-architected/report.md
 *.tsbuildinfo
 *.local
 .local-data

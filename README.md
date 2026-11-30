@@ -7,7 +7,8 @@
 **TruLense** is an evidence-first consumer transparency platform that compares what companies promise in marketing pages and policy terms against verified customer reports, independent sources, and structured evidence.
 
 - **Repository:** https://github.com/Perera-KD/TruLense
-- **AWS Deployment Status:** **Backend deployed (`trulense-dev` in `ap-southeast-1`)**; frontend Amplify Hosting not yet deployed. Seeded with synthetic demo data; Bedrock disabled by default (`EnableBedrock=false`).
+- **Live Frontend (AWS Amplify Hosting):** https://main.d5vkxgaxntqb7.amplifyapp.com
+- **AWS Deployment Status:** **Backend (`trulense-dev` in `ap-southeast-1`) and Amplify Hosting frontend are deployed and verified live (HTTP 200).** Seeded with synthetic demo data; Amazon Bedrock is disabled by default (`EnableBedrock=false`); AWS CloudTrail is not yet configured (`F-02` open).
 
 ---
 
@@ -138,14 +139,16 @@ npm audit --omit=dev  # Production dependency audit
 - React frontend, Node.js/TypeScript backend, modular monolith, `LocalJsonStore` & `DynamoDBRepository` (mock-tested), `CognitoJwtVerifier` + `moderators` group enforcement, evidence submission & moderation, verified-only scoring & confidence, evidence trust ranking, `MockAiAnalyzer` & `BedrockAiAnalyzer` (mock-tested), `cfn-guard` Well-Architected CI guardrails, and AWS SAM template.
 
 **Deployed and verified in AWS (`trulense-dev`, `ap-southeast-1`):**
-- API Gateway HTTP API, 3 Lambda functions (`nodejs22.x`, `arm64`), DynamoDB (`trulense-core-dev`, seeded with synthetic demo data), Cognito User Pool, CloudWatch Logs/Alarms, and AWS Budgets (public companies API verified HTTP 200; Bedrock disabled by default).
-- **Verified E2E moderation:** Authenticated contributor submission and moderator approval were successfully tested end-to-end against the deployed Cognito User Pool and `trulense-dev` API; the approved synthetic test record persisted in DynamoDB and appeared in the company's evidence records without altering the deterministic demo Promise Gap Score (synthetic test data remains distinct from genuine customer evidence).
-- **Not yet deployed:** Amplify Hosting frontend and live Bedrock inference (`EnableBedrock=false`). See [`docs/aws-well-architected-review.md`](docs/aws-well-architected-review.md) for the partial Well-Architected review against the deployed stack.
+- AWS Amplify Hosting frontend (`https://main.d5vkxgaxntqb7.amplifyapp.com`), API Gateway HTTP API, 3 Lambda functions (`nodejs22.x`, `arm64`), DynamoDB (`trulense-core-dev`, seeded with 5 synthetic demo profiles / 20 records), Cognito User Pool, CloudWatch Logs/Alarms, and AWS Budgets (live frontend and `GET /api/v1/companies` verified HTTP 200; Bedrock disabled by default).
+- **Well-Architected Improvement (`F-03`):** Remediated missing DynamoDB `GSI1` ARN in `TruLenseLambdaPermissionsBoundary` (`v3`) and `ModerateEvidenceFunction`, verified via `aws iam simulate-principal-policy` (`allowed`) and E2E contributor submission + moderator approval (synthetic test record persisted without altering the deterministic demo Promise Gap Score).
+- **Open Security / Ops Items:** Deployer IAM hardening (`F-01`), CloudTrail audit logging (`F-02`), SNS alarm notifications (`F-04`), and live Bedrock inference (`EnableBedrock=false`) remain open/disabled.
 
 ---
 
-## 10. Known Limitations & Documentation
+## 10. Hackathon & Architecture Documentation
 
-- **Pre-Deployment Audit:** See [`docs/PRE_DEPLOYMENT_AUDIT.md`](docs/PRE_DEPLOYMENT_AUDIT.md) for deployment readiness (Cognito Hosted UI PKCE, `prod` HTTPS/`BudgetAlertEmail` rules, concurrency caps, optional SNS alarm emails, cost estimates `~\$0.95–\$1.50/mo` baseline without Bedrock, and deployment sequence).
-- **Guardrails Mapping:** See [`docs/GUARDRAILS.md`](docs/GUARDRAILS.md) for the Well-Architected BP → `cfn-guard` rule mapping.
+- **Hackathon Submission Suite:** [`docs/hackathon/PROJECT_OVERVIEW.md`](docs/hackathon/PROJECT_OVERVIEW.md), [`WELL_ARCHITECTED_REVIEW.md`](docs/hackathon/WELL_ARCHITECTED_REVIEW.md), [`IMPLEMENTED_IMPROVEMENT.md`](docs/hackathon/IMPLEMENTED_IMPROVEMENT.md), [`BEFORE_AND_AFTER.md`](docs/hackathon/BEFORE_AND_AFTER.md), [`EVIDENCE_INDEX.md`](docs/hackathon/EVIDENCE_INDEX.md)
+- **Demo Video & Script:** [`deliverables/hackathon-video/`](deliverables/hackathon-video/)
+- **Pre-Deployment Audit (Historical `2026-11-28`):** [`docs/PRE_DEPLOYMENT_AUDIT.md`](docs/PRE_DEPLOYMENT_AUDIT.md)
+- **Guardrails Mapping:** [`docs/GUARDRAILS.md`](docs/GUARDRAILS.md) | **Development Guide:** [`DEVELOPMENT.md`](DEVELOPMENT.md)
 - **Other Docs:** [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) · [`docs/API.md`](docs/API.md) · [`docs/DEPLOYMENT.md`](docs/DEPLOYMENT.md) · [`docs/TESTING.md`](docs/TESTING.md) · [`docs/adr/`](docs/adr/)

@@ -101,7 +101,7 @@ The deployed environment includes:
 The database was seeded with five company profiles and 20 evidence records.
 
 Testing completed during development included:
-- 96 automated tests passing across 22 test files.
+- 97 automated tests passing across 22 test files.
 - TypeScript type checking.
 - Linting.
 - Frontend production build.
