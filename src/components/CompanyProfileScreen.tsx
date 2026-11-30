@@ -1,4 +1,4 @@
-import { useMemo, useRef, useState } from 'react';
+import { useMemo, useState } from 'react';
 import type { SelfAuditSnapshotKey } from '../../shared/domain/selfAuditTypes.ts';
 import {
   buildTruLenseDemoCompany,
@@ -27,8 +27,6 @@ import { EvidenceChip } from './EvidenceChip';
 import { GapMeter } from './GapMeter';
 import {
   ShapeAlertTriangleIcon,
-  ShapeChevronLeftIcon,
-  ShapeChevronRightIcon,
   ShapeCompareIcon,
   ShapeHelpCircleIcon,
 } from './icons/ShapeIcons';
@@ -71,6 +69,23 @@ function getOverallVerdictStatus(gapScore: number): AlignmentStatus {
   return 'contradicted';
 }
 
+function getSourceTagColorClass(sourceLabel: string): string {
+  const normalized = sourceLabel.toLowerCase();
+  if (normalized.includes('pricing') || normalized.includes('sla')) {
+    return 'border-[#1D4ED8]/30 bg-[#EFF6FF] text-[#1D4ED8] hover:border-[#1D4ED8]';
+  }
+  if (normalized.includes('homepage') || normalized.includes('hero')) {
+    return 'border-[#0D9488]/35 bg-[#F0FDFA] text-[#0F766E] hover:border-[#0D9488]';
+  }
+  if (normalized.includes('faq')) {
+    return 'border-[#D97706]/35 bg-[#FFFBEB] text-[#B45309] hover:border-[#D97706]';
+  }
+  if (normalized.includes('terms')) {
+    return 'border-[#7C3AED]/30 bg-[#F5F3FF] text-[#6D28D9] hover:border-[#7C3AED]';
+  }
+  return 'border-[#E2E8F0] bg-white text-[#475569] hover:border-[#1D4ED8] hover:text-[#0F172A]';
+}
+
 export function CompanyProfileScreen({
   company,
   evidenceRecords,
@@ -84,10 +99,10 @@ export function CompanyProfileScreen({
 }: CompanyProfileScreenProps) {
   const [selectedCategory, setSelectedCategory] = useState<'all' | ClaimCategory>('all');
   const [isDrawerOpen, setIsDrawerOpen] = useState(false);
+  const [isExtractorModalOpen, setIsExtractorModalOpen] = useState(false);
   const [focusedClaimId, setFocusedClaimId] = useState<string | null>(null);
-  const [activeSlideIndex, setActiveSlideIndex] = useState(0);
+  const [focusedEvidenceId, setFocusedEvidenceId] = useState<string | null>(null);
   const [auditSnapshot, setAuditSnapshot] = useState<SelfAuditSnapshotKey>('after');
-  const carouselRef = useRef<HTMLDivElement>(null);
 
   const isTruLenseSelfAudit = company.id === TRULENSE_COMPANY_ID;
 
@@ -133,50 +148,8 @@ export function CompanyProfileScreen({
     return displayCompany.claims.filter((c) => c.category === effectiveCategory);
   }, [displayCompany.claims, effectiveCategory]);
 
-  const safeSlideIndex = Math.min(activeSlideIndex, Math.max(filteredClaims.length - 1, 0));
-
-  const scrollToSlide = (index: number) => {
-    const maxIndex = Math.max(filteredClaims.length - 1, 0);
-    const clamped = Math.max(0, Math.min(index, maxIndex));
-    setActiveSlideIndex(clamped);
-
-    const track = carouselRef.current;
-    if (!track || typeof track.scrollTo !== 'function') return;
-    const targetEl = track.children[clamped] as HTMLElement | undefined;
-    if (targetEl) {
-      track.scrollTo({ left: targetEl.offsetLeft, behavior: 'smooth' });
-    }
-  };
-
-  const handleCarouselScroll = () => {
-    const track = carouselRef.current;
-    if (!track || track.children.length === 0) return;
-
-    const scrollLeft = track.scrollLeft;
-    let closestIndex = 0;
-    let smallestDistance = Infinity;
-
-    for (let i = 0; i < track.children.length; i += 1) {
-      const child = track.children[i] as HTMLElement;
-      const distance = Math.abs(child.offsetLeft - scrollLeft);
-      if (distance < smallestDistance) {
-        smallestDistance = distance;
-        closestIndex = i;
-      }
-    }
-
-    if (closestIndex !== activeSlideIndex) {
-      setActiveSlideIndex(closestIndex);
-    }
-  };
-
   const handleSelectCategory = (category: 'all' | ClaimCategory) => {
     setSelectedCategory(category);
-    setActiveSlideIndex(0);
-    const track = carouselRef.current;
-    if (track && typeof track.scrollTo === 'function') {
-      track.scrollTo({ left: 0, behavior: 'smooth' });
-    }
   };
 
   const topPositive = useMemo(
@@ -199,10 +172,12 @@ export function CompanyProfileScreen({
 
   const openOverallDrawer = () => {
     setFocusedClaimId(null);
+    setFocusedEvidenceId(null);
     setIsDrawerOpen(true);
   };
 
   const openClaimDrawer = (claimId: string) => {
+    setFocusedEvidenceId(null);
     setFocusedClaimId(claimId);
     setIsDrawerOpen(true);
   };
@@ -300,11 +275,11 @@ export function CompanyProfileScreen({
           </div>
         )}
 
-        {/* Structured Evidence Synthesis / AI Analysis */}
-        <div className="mt-5 rounded-md border-l-2 border-[#1D4ED8] bg-[#F4F6F9] p-4 text-xs text-[#0F172A]">
+        {/* Executive Summary */}
+        <div className="mt-5 rounded-md border border-[#E2E8F0] bg-[#F4F6F9] p-5 sm:p-6 text-xs text-[#0F172A]">
           {dataSource === 'api' ? (
             analysisState?.status === 'loading' ? (
-              <p className="text-xs font-medium text-[#475569]">Loading AI evidence analysis...</p>
+              <p className="text-xs font-medium text-[#475569]">Loading executive summary...</p>
             ) : analysisState?.status === 'error' ? (
               <div>
                 <p className="font-semibold tracking-wide text-[#B91C1C] uppercase">
@@ -312,92 +287,105 @@ export function CompanyProfileScreen({
                 </p>
                 <p className="mt-1 text-xs text-[#475569]">
                   {analysisState.error ??
-                    'AI analysis could not be retrieved. Deterministic scores and evidence remain available.'}
+                    'Summary could not be retrieved. Scores and evidence remain available below.'}
                 </p>
               </div>
             ) : analysisState?.data?.status === 'available' && analysisState.data.analysis ? (
-              <div data-testid="live-ai-analysis">
-                <p className="font-semibold tracking-wide text-[#1D4ED8] uppercase">
-                  Structured Evidence Analysis ({analysisState.data.analysis.provider})
-                </p>
-                <p className="mt-1.5 text-sm leading-relaxed text-[#0F172A]">
+              <div data-testid="live-ai-analysis" className="space-y-4">
+                <div>
+                  <p className="font-semibold tracking-wide text-[#1D4ED8] uppercase">
+                    Executive Summary
+                  </p>
+                  <p className="mt-0.5 text-[11px] text-[#475569]">
+                    Summary of {displayCompany.claims.length} audited claims and{' '}
+                    {displayEvidenceRecords.length} community records.
+                  </p>
+                </div>
+
+                <p className="text-sm leading-relaxed break-words text-[#0F172A]">
                   {analysisState.data.analysis.summaryNote}
                 </p>
 
-                <div className="mt-3 grid gap-3 sm:grid-cols-2">
+                <div className="grid gap-8 pt-1 sm:grid-cols-2">
                   <div>
-                    <p className="font-semibold text-[#0F766E]">Positive patterns</p>
+                    <p className="font-semibold text-[#0D9488]">Key strengths</p>
                     {analysisState.data.analysis.positiveThemes.length > 0 ? (
-                      <ul className="mt-1 list-disc space-y-0.5 pl-4 text-[#0F172A]">
-                        {analysisState.data.analysis.positiveThemes.map((theme) => (
+                      <ul className="mt-1.5 list-disc space-y-1 pl-4 break-words text-[#0F172A]">
+                        {analysisState.data.analysis.positiveThemes.slice(0, 3).map((theme) => (
                           <li key={theme}>{theme}</li>
                         ))}
                       </ul>
                     ) : (
-                      <p className="mt-1 text-[#475569]">None identified.</p>
+                      <p className="mt-1.5 text-[#475569]">No verified strengths identified yet.</p>
                     )}
                   </div>
                   <div>
-                    <p className="font-semibold text-[#B91C1C]">Negative patterns</p>
+                    <p className="font-semibold text-[#DC2626]">Friction points</p>
                     {analysisState.data.analysis.negativeThemes.length > 0 ? (
-                      <ul className="mt-1 list-disc space-y-0.5 pl-4 text-[#0F172A]">
-                        {analysisState.data.analysis.negativeThemes.map((theme) => (
+                      <ul className="mt-1.5 list-disc space-y-1 pl-4 break-words text-[#0F172A]">
+                        {analysisState.data.analysis.negativeThemes.slice(0, 3).map((theme) => (
                           <li key={theme}>{theme}</li>
                         ))}
                       </ul>
                     ) : (
-                      <p className="mt-1 text-[#475569]">None identified.</p>
+                      <p className="mt-1.5 text-[#475569]">No verified friction points identified yet.</p>
                     )}
                   </div>
                 </div>
-
-                {analysisState.data.analysis.claimAssessments.length > 0 && (
-                  <p className="mt-2.5 text-xs text-[#475569]">
-                    Evidence-linked themes:{' '}
-                    {analysisState.data.analysis.claimAssessments.length} audited claim dimensions
-                    mapped to {analysisState.data.evidenceCount} evidence records.
-                  </p>
-                )}
-
-                {analysisState.data.analysis.uncertaintyNotes.length > 0 && (
-                  <p className="mt-2 text-xs text-[#475569]">
-                    <strong>Uncertainty &amp; limitations:</strong>{' '}
-                    {analysisState.data.analysis.uncertaintyNotes.join(' ')}
-                  </p>
-                )}
               </div>
             ) : (
               <div>
                 <p className="font-semibold tracking-wide text-[#475569] uppercase">
-                  AI Analysis {analysisState?.data?.status === 'empty' ? 'Empty' : 'Unavailable'}
+                  Executive Summary Unavailable
                 </p>
                 <p className="mt-1 text-xs text-[#475569]">
                   {analysisState?.data?.reason ??
-                    'AI analysis is currently unavailable for this company.'}
+                    'Summary is currently unavailable for this company.'}
                 </p>
               </div>
             )
           ) : (
-            <>
-              <p className="font-semibold tracking-wide text-[#1D4ED8] uppercase">
-                Structured Evidence Synthesis (Demo Preview)
+            <div className="space-y-2">
+              <div>
+                <p className="font-semibold tracking-wide text-[#1D4ED8] uppercase">
+                  Executive Summary
+                </p>
+                <p className="mt-0.5 text-[11px] text-[#475569]">
+                  Summary of {displayCompany.claims.length} audited claims and{' '}
+                  {displayEvidenceRecords.length} community records.
+                </p>
+              </div>
+              <p className="text-sm leading-relaxed break-words text-[#0F172A]">
+                {company.aiSummaryNote}
               </p>
-              <p className="mt-1.5 text-sm leading-relaxed text-[#0F172A]">{company.aiSummaryNote}</p>
-            </>
+            </div>
           )}
-          <div className="mt-3 flex flex-wrap items-center gap-2">
-            <span className="text-xs font-medium text-[#475569]">Sources cited:</span>
-            {company.claims.slice(0, 3).map((claim) => (
-              <EvidenceChip
-                key={claim.id}
-                variant="citation"
-                label={claim.sourceLabel}
-                onClick={() => openClaimDrawer(claim.id)}
-              />
-            ))}
-          </div>
 
-          <ClaimExtractorPanel company={displayCompany} dataSource={dataSource} />
+          <div className="mt-5 flex flex-wrap items-center justify-between gap-3 border-t border-[#E2E8F0] pt-4">
+            <div className="flex flex-wrap items-center gap-2">
+              <span className="text-xs font-medium text-[#475569]">Source references:</span>
+              {Array.from(new Map(company.claims.map((c) => [c.sourceLabel, c])).values()).map(
+                (claim) => (
+                  <button
+                    key={claim.id}
+                    type="button"
+                    onClick={() => openClaimDrawer(claim.id)}
+                    className={`rounded-sm border px-2.5 py-1 text-[11px] font-semibold transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#1D4ED8] ${getSourceTagColorClass(claim.sourceLabel)}`}
+                  >
+                    {claim.sourceLabel}
+                  </button>
+                ),
+              )}
+            </div>
+
+            <button
+              type="button"
+              onClick={() => setIsExtractorModalOpen(true)}
+              className="rounded-md border border-[#E2E8F0] bg-white px-3 py-1.5 text-xs font-semibold text-[#475569] transition-colors hover:border-[#1D4ED8] hover:text-[#1D4ED8] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#1D4ED8]"
+            >
+              Analyze custom terms / SLA
+            </button>
+          </div>
         </div>
       </div>
 
@@ -535,7 +523,7 @@ export function CompanyProfileScreen({
         </div>
       </div>
 
-      {/* LAYER 2: Horizontal Carousel of Elevated Promise vs Reality Cards */}
+      {/* LAYER 2: 2x2 Grid of Company Promise vs. Customer Reality Cards */}
       <div className="space-y-4">
         <div className="flex flex-col justify-between gap-4 rounded-2xl border border-slate-200/80 bg-white px-6 py-4 shadow-[0_1px_3px_0_rgba(15,23,42,0.04)] lg:flex-row lg:items-center">
           <div>
@@ -543,7 +531,7 @@ export function CompanyProfileScreen({
               Company Promise vs. Customer Reality ({filteredClaims.length})
             </h2>
             <p className="mt-0.5 text-xs text-[#475569]">
-              Swipe or use the arrows to compare dimensions. Click any source chip to inspect quotes.
+              Scan every evaluated dimension below. Click any source chip to inspect supporting quotes.
             </p>
           </div>
 
@@ -555,11 +543,10 @@ export function CompanyProfileScreen({
                   key={category}
                   type="button"
                   onClick={() => handleSelectCategory(category)}
-                  className={`tl-spring-btn min-h-10 rounded-lg border px-3 py-1.5 text-xs font-semibold ${
-                    active
-                      ? 'border-[#1D4ED8] bg-[#1D4ED8] text-white'
-                      : 'border-slate-200 bg-slate-50/70 text-[#475569] hover:border-[#1D4ED8] hover:bg-white hover:text-[#0F172A]'
-                  }`}
+                  className={`tl-spring-btn min-h-10 rounded-lg border px-3 py-1.5 text-xs font-semibold ${active
+                    ? 'border-[#1D4ED8] bg-[#1D4ED8] text-white'
+                    : 'border-slate-200 bg-slate-50/70 text-[#475569] hover:border-[#1D4ED8] hover:bg-white hover:text-[#0F172A]'
+                    }`}
                 >
                   {CLAIM_CATEGORY_LABELS[category]}
                 </button>
@@ -580,119 +567,19 @@ export function CompanyProfileScreen({
             </button>
           </div>
         ) : (
-          <>
-            <div className="relative">
-              {filteredClaims.length > 1 && (
-                <>
-                  <button
-                    type="button"
-                    onClick={() => scrollToSlide(safeSlideIndex - 1)}
-                    disabled={safeSlideIndex === 0}
-                    aria-label="Previous dimension card"
-                    className="tl-spring-btn absolute top-1/2 left-2 z-10 inline-flex h-11 w-11 -translate-y-1/2 items-center justify-center rounded-full border border-slate-200 bg-white/95 text-[#0F172A] shadow-[0_6px_18px_rgba(15,23,42,0.16)] backdrop-blur-xs hover:border-[#1D4ED8] hover:bg-[#1D4ED8] hover:text-white disabled:pointer-events-none disabled:opacity-0 sm:-left-3"
-                  >
-                    <ShapeChevronLeftIcon className="h-5 w-5" />
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => scrollToSlide(safeSlideIndex + 1)}
-                    disabled={safeSlideIndex >= filteredClaims.length - 1}
-                    aria-label="Next dimension card"
-                    className="tl-spring-btn absolute top-1/2 right-2 z-10 inline-flex h-11 w-11 -translate-y-1/2 items-center justify-center rounded-full border border-slate-200 bg-white/95 text-[#0F172A] shadow-[0_6px_18px_rgba(15,23,42,0.16)] backdrop-blur-xs hover:border-[#1D4ED8] hover:bg-[#1D4ED8] hover:text-white disabled:pointer-events-none disabled:opacity-0 sm:-right-3"
-                  >
-                    <ShapeChevronRightIcon className="h-5 w-5" />
-                  </button>
-                </>
-              )}
-
-              <div
-                ref={carouselRef}
-                onScroll={handleCarouselScroll}
-                role="region"
-                aria-roledescription="carousel"
-                aria-label="Company Promise vs. Customer Reality cards"
-                className="tl-carousel-track flex snap-x snap-mandatory gap-4 overflow-x-auto py-2 pr-4"
-              >
-                {filteredClaims.map((claim, index) => {
-                  const isPrimaryVisible =
-                    index === safeSlideIndex || index === safeSlideIndex + 1;
-                  const widthClass =
-                    filteredClaims.length === 1
-                      ? 'w-full shrink-0 snap-start'
-                      : 'w-[84%] shrink-0 snap-start md:w-[42.5%]';
-
-                  return (
-                    <div
-                      key={claim.id}
-                      className={`${widthClass} transition-all duration-300 ease-out ${
-                        isPrimaryVisible
-                          ? 'opacity-100 scale-100'
-                          : 'opacity-80 scale-[0.98] hover:opacity-100'
-                      }`}
-                    >
-                      <GapMeter
-                        claim={claim}
-                        relatedEvidence={evidenceRecords.filter((e) => e.category === claim.category)}
-                        onInspectEvidence={openClaimDrawer}
-                      />
-                    </div>
-                  );
-                })}
-              </div>
-            </div>
-
-            {filteredClaims.length > 1 && (
-              <div className="flex flex-wrap items-center justify-center gap-3 pt-1">
-                <button
-                  type="button"
-                  onClick={() => scrollToSlide(safeSlideIndex - 1)}
-                  disabled={safeSlideIndex === 0}
-                  className="tl-spring-btn inline-flex min-h-9 items-center gap-1 rounded-full border border-slate-200 bg-white px-3 text-xs font-semibold text-[#0F172A] shadow-xs hover:border-[#1D4ED8] hover:text-[#1D4ED8] disabled:cursor-not-allowed disabled:opacity-40"
-                >
-                  <ShapeChevronLeftIcon className="h-3.5 w-3.5" />
-                  <span>Prev</span>
-                </button>
-
-                <div
-                  className="flex items-center gap-2 rounded-full border border-slate-200/80 bg-white px-3 py-1.5 shadow-xs"
-                  role="tablist"
-                  aria-label="Dimension card pagination"
-                >
-                  {filteredClaims.map((claim, index) => {
-                    const active = index === safeSlideIndex;
-                    return (
-                      <button
-                        key={claim.id}
-                        type="button"
-                        role="tab"
-                        aria-selected={active}
-                        aria-label={`View ${CLAIM_CATEGORY_LABELS[claim.category]}`}
-                        onClick={() => scrollToSlide(index)}
-                        className={`h-2.5 rounded-full transition-all duration-300 ease-out ${
-                          active
-                            ? 'w-7 bg-[#1D4ED8]'
-                            : 'w-2.5 bg-slate-300 hover:bg-slate-400'
-                        }`}
-                      />
-                    );
-                  })}
-                  <span className="tabular-nums ml-1.5 border-l border-slate-200 pl-2 text-[11px] font-semibold text-[#475569]">
-                    {safeSlideIndex + 1}/{filteredClaims.length}
-                  </span>
-                </div>
-
-                <button
-                  type="button"
-                  onClick={() => scrollToSlide(safeSlideIndex + 1)}
-                  disabled={safeSlideIndex >= filteredClaims.length - 1}
-                  className="tl-spring-btn inline-flex min-h-9 items-center gap-1 rounded-full border border-slate-200 bg-white px-3 text-xs font-semibold text-[#0F172A] shadow-xs hover:border-[#1D4ED8] hover:text-[#1D4ED8] disabled:cursor-not-allowed disabled:opacity-40"
-                >
-                  <span>Next</span>
-                  <ShapeChevronRightIcon className="h-3.5 w-3.5" />
-                </button>
-              </div>
-            )}
-          </>
+          <div
+            data-testid="promise-reality-grid"
+            className="grid gap-4 md:grid-cols-2"
+          >
+            {filteredClaims.map((claim) => (
+              <GapMeter
+                key={claim.id}
+                claim={claim}
+                relatedEvidence={evidenceRecords.filter((e) => e.category === claim.category)}
+                onInspectEvidence={openClaimDrawer}
+              />
+            ))}
+          </div>
         )}
       </div>
 
@@ -725,14 +612,23 @@ export function CompanyProfileScreen({
         </div>
       </div>
 
+      <ClaimExtractorPanel
+        isOpen={isExtractorModalOpen}
+        onClose={() => setIsExtractorModalOpen(false)}
+        company={displayCompany}
+        dataSource={dataSource}
+      />
+
       <SourceDrawer
         isOpen={isDrawerOpen}
         company={displayCompany}
         score={score}
         evidenceRecords={displayEvidenceRecords}
         focusedClaimId={focusedClaimId}
+        focusedEvidenceId={focusedEvidenceId}
         auditSnapshot={auditSnapshot}
         onSelectClaim={setFocusedClaimId}
+        onSelectEvidence={setFocusedEvidenceId}
         onClose={() => setIsDrawerOpen(false)}
       />
     </section>

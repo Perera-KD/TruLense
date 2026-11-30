@@ -3,6 +3,16 @@ import { getEnvConfig } from '../config/env';
 const TOKEN_STORAGE_KEY = 'trulense.cognito.session';
 const PKCE_STATE_STORAGE_KEY = 'trulense.cognito.pkce';
 const EXPIRY_SKEW_SECONDS = 30;
+export const AUTH_STATE_CHANGE_EVENT = 'trulense:auth-changed';
+
+function notifyAuthStateChanged(): void {
+  if (typeof window === 'undefined') return;
+  try {
+    window.dispatchEvent(new CustomEvent(AUTH_STATE_CHANGE_EVENT));
+  } catch {
+    // Ignore event dispatch failures in restricted environments
+  }
+}
 
 export interface CognitoSession {
   accessToken: string;
@@ -114,6 +124,7 @@ function writeSession(session: CognitoSession): void {
   } catch {
     // Ignore storage failures in restricted browser contexts
   }
+  notifyAuthStateChanged();
 }
 
 export function clearAuthToken(): void {
@@ -124,6 +135,43 @@ export function clearAuthToken(): void {
   } catch {
     // Ignore storage failures
   }
+  notifyAuthStateChanged();
+}
+
+export function hasPendingCognitoCallback(search?: string): boolean {
+  if (typeof window === 'undefined' && search === undefined) return false;
+  const rawSearch = search ?? window.location.search;
+  if (!rawSearch || rawSearch.length < 2) return false;
+  const params = new URLSearchParams(rawSearch.startsWith('?') ? rawSearch.slice(1) : rawSearch);
+  return params.has('code') || params.has('error');
+}
+
+export function hasStoredSession(): boolean {
+  return readSession() !== null;
+}
+
+export interface AuthSessionSummary {
+  isModerator: boolean;
+  expiresAt: number;
+  label: string | null;
+}
+
+export function getAuthSessionSummary(): AuthSessionSummary | null {
+  const session = readSession();
+  if (!session) return null;
+  const nowSeconds = Math.floor(Date.now() / 1000);
+  if (session.expiresAt <= nowSeconds + EXPIRY_SKEW_SECONDS || isJwtExpired(session.accessToken, nowSeconds)) {
+    return null;
+  }
+  const idPayload = session.idToken ? decodeJwtPayload(session.idToken) : null;
+  const accessPayload = decodeJwtPayload(session.accessToken);
+  const rawEmail = idPayload?.email ?? accessPayload?.email ?? accessPayload?.username;
+  const label = typeof rawEmail === 'string' && rawEmail.trim().length > 0 ? rawEmail.trim() : null;
+  return {
+    isModerator: isModeratorSession(),
+    expiresAt: session.expiresAt,
+    label,
+  };
 }
 
 export function getAuthToken(): string | null {
@@ -140,7 +188,9 @@ export function getAuthToken(): string | null {
  * Initiates Cognito Hosted UI Authorization Code + PKCE (S256) flow.
  * Generates cryptographic state and code_verifier, persisting them in sessionStorage.
  */
-export async function buildCognitoAuthorizeUrl(): Promise<string | null> {
+export async function buildCognitoAuthorizeUrl(
+  screenHint: 'login' | 'signup' = 'login',
+): Promise<string | null> {
   const { cognitoDomain, cognitoClientId } = getEnvConfig();
   if (!cognitoDomain || !cognitoClientId || typeof window === 'undefined') {
     return null;
@@ -164,7 +214,7 @@ export async function buildCognitoAuthorizeUrl(): Promise<string | null> {
     code_challenge_method: 'S256',
   });
 
-  return `https://${cognitoDomain}/login?${params.toString()}`;
+  return `https://${cognitoDomain}/${screenHint}?${params.toString()}`;
 }
 
 interface TokenEndpointResponse {

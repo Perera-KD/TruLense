@@ -138,7 +138,7 @@ describe('Trulense App in API + Cognito mode', () => {
     render(<App />);
 
     expect(await screen.findByTestId('navbar-data-source')).toHaveTextContent('Live API');
-    expect(screen.getByRole('button', { name: 'Sign in' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Get started' })).toBeInTheDocument();
 
     await user.click(screen.getByRole('button', { name: /CloudPulse Hosting/i }));
 
@@ -150,7 +150,7 @@ describe('Trulense App in API + Cognito mode', () => {
     expect(screen.getByText('Live API synthesis summary.')).toBeInTheDocument();
     expect(screen.getByText('Fast onboarding')).toBeInTheDocument();
     expect(screen.getAllByText('Unexpected overage billing').length).toBeGreaterThan(0);
-    expect(screen.getByText(/Sample size is limited\./i)).toBeInTheDocument();
+    expect(screen.getByText(/Summary of 4 audited claims/i)).toBeInTheDocument();
   });
 
   it('displays visible API unavailability notices without silently substituting demo evidence', async () => {
@@ -329,6 +329,103 @@ describe('Trulense App in API + Cognito mode', () => {
     // Sign out clears authenticated state
     await user.click(within(reopened).getByRole('button', { name: 'Cancel' }));
     await user.click(screen.getByRole('button', { name: 'Sign out' }));
-    expect(screen.getByRole('button', { name: 'Sign in' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Get started' })).toBeInTheDocument();
+  });
+
+  it('updates navbar authentication state immediately after Cognito redirect and opens evidence detail from carousel', async () => {
+    vi.stubEnv('VITE_DATA_MODE', 'api');
+    vi.stubEnv('VITE_API_BASE_URL', 'https://api.trulense.example');
+    vi.stubEnv('VITE_COGNITO_DOMAIN', 'trulense-dev.auth.ap-southeast-1.amazoncognito.com');
+    vi.stubEnv('VITE_COGNITO_CLIENT_ID', 'client-123');
+
+    const token = makeValidJwt(600);
+    window.sessionStorage.setItem(
+      'trulense.cognito.pkce',
+      JSON.stringify({
+        state: 'state-123',
+        codeVerifier: 'verifier-123',
+        redirectUri: 'http://localhost:5173',
+      }),
+    );
+    window.history.replaceState(null, '', '/?code=auth-code-123&state=state-123');
+
+    const apiCompany = { ...DEMO_COMPANIES[0], isDemoData: false };
+    const fetchMock = vi.fn(async (input: RequestInfo | URL) => {
+      const url = String(input);
+      if (url.includes('/oauth2/token')) {
+        return {
+          ok: true,
+          status: 200,
+          json: async () => ({ access_token: token, expires_in: 3600 }),
+        };
+      }
+      if (url.endsWith('/api/v1/companies')) {
+        return {
+          ok: true,
+          status: 200,
+          json: async () => ({ data: [apiCompany], count: 1 }),
+        };
+      }
+      if (url.endsWith(`/api/v1/companies/${apiCompany.id}/evidence`)) {
+        return {
+          ok: true,
+          status: 200,
+          json: async () => ({
+            data: [
+              {
+                id: 'ev-1',
+                companyId: apiCompany.id,
+                category: 'pricing',
+                evidenceType: 'customer_experience',
+                polarity: 'negative',
+                title: 'First live evidence item',
+                description: 'Full description for first live evidence item.',
+                sourceUrl: null,
+                sourcePlatform: 'Community Submission',
+                publishedOrSubmittedAt: '2026-11-30T00:00:00.000Z',
+                provenance: 'user_submitted',
+                verificationStatus: 'verified',
+                piiRedacted: false,
+              },
+              {
+                id: 'ev-2',
+                companyId: apiCompany.id,
+                category: 'support',
+                evidenceType: 'independent_report',
+                polarity: 'positive',
+                title: 'Second live evidence item',
+                description: 'Full description for second live evidence item.',
+                sourceUrl: 'https://example.com/report',
+                sourcePlatform: 'Independent Audit',
+                publishedOrSubmittedAt: '2026-11-29T00:00:00.000Z',
+                provenance: 'independent_source',
+                verificationStatus: 'verified',
+                piiRedacted: false,
+              },
+            ],
+            count: 2,
+          }),
+        };
+      }
+      return { ok: false, status: 404, json: async () => ({ error: 'Not found' }) };
+    });
+    vi.stubGlobal('fetch', fetchMock);
+
+    const user = userEvent.setup();
+    render(<App />);
+
+    // Navbar updates to Signed in immediately after Cognito callback without manual reload
+    expect(await screen.findByRole('button', { name: 'Sign out' })).toBeInTheDocument();
+
+    // Open company profile and verify compact Promise vs Reality grid opens detail drawer
+    await user.click(screen.getByRole('button', { name: new RegExp(apiCompany.name, 'i') }));
+    const grid = await screen.findByTestId('promise-reality-grid');
+    const inspectPricingBtn = within(grid).getAllByRole('button', {
+      name: /Inspect raw evidence \(1\)/i,
+    })[0];
+    await user.click(inspectPricingBtn);
+    const drawer = await screen.findByRole('dialog');
+    expect(within(drawer).getByText('Evidence & Source Clause')).toBeInTheDocument();
+    expect(within(drawer).getByText(/Full description for second live evidence item/i)).toBeInTheDocument();
   });
 });

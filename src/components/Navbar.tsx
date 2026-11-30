@@ -9,8 +9,10 @@ interface NavbarProps {
   onOpenSubmissionModal: () => void;
   dataSource?: DataSourceMode;
   cognitoEnabled?: boolean;
+  isAuthInitializing?: boolean;
   isAuthenticated?: boolean;
   isModerator?: boolean;
+  userLabel?: string | null;
   onSignIn?: () => void;
   onSignOut?: () => void;
 }
@@ -33,8 +35,10 @@ export function Navbar({
   onOpenSubmissionModal,
   dataSource = 'demo',
   cognitoEnabled = false,
+  isAuthInitializing = false,
   isAuthenticated = false,
   isModerator = false,
+  userLabel = null,
   onSignIn,
   onSignOut,
 }: NavbarProps) {
@@ -118,15 +122,26 @@ export function Navbar({
             </button>
           )}
           {cognitoEnabled &&
-            (isAuthenticated ? (
+            (isAuthInitializing ? (
+              <span
+                role="status"
+                data-testid="navbar-auth-loading"
+                className="inline-flex min-h-10 items-center rounded-md border border-[#E2E8F0] bg-[#F4F6F9] px-3 text-xs font-medium text-[#475569]"
+              >
+                Checking session...
+              </span>
+            ) : isAuthenticated ? (
               <div className="flex items-center gap-2">
-                <span className="hidden rounded-full bg-[#0D9488]/10 px-2.5 py-1 text-xs font-semibold text-[#0F766E] sm:inline-block">
-                  Signed in
+                <span
+                  title={userLabel ?? undefined}
+                  className="hidden items-center gap-1.5 rounded-full border border-[#0D9488]/25 bg-[#0D9488]/10 px-2.5 py-1 text-xs font-semibold text-[#0F766E] sm:inline-flex"
+                >
+                  <span>{isModerator ? 'Moderator' : 'Signed in'}</span>
                 </span>
                 <button
                   type="button"
                   onClick={onSignOut}
-                  className="tl-spring-btn min-h-10 rounded-md border border-[#E2E8F0] bg-white px-3 py-1.5 text-xs font-semibold text-[#475569] hover:border-[#1D4ED8] hover:text-[#0F172A]"
+                  className="tl-spring-btn min-h-10 rounded-md border border-[#E2E8F0] bg-white px-3 py-1.5 text-xs font-semibold text-[#475569] hover:border-[#1D4ED8] hover:text-[#0F172A] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#1D4ED8]"
                 >
                   Sign out
                 </button>
@@ -135,9 +150,9 @@ export function Navbar({
               <button
                 type="button"
                 onClick={onSignIn}
-                className="tl-spring-btn min-h-10 rounded-md border border-[#1D4ED8] bg-white px-3 py-1.5 text-xs font-semibold text-[#1D4ED8] hover:bg-[#F4F6F9]"
+                className="tl-spring-btn min-h-10 rounded-md border border-[#1D4ED8] bg-white px-3 py-1.5 text-xs font-semibold text-[#1D4ED8] hover:bg-[#F4F6F9] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#1D4ED8]"
               >
-                Sign in
+                Get started
               </button>
             ))}
 

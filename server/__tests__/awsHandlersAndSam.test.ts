@@ -188,8 +188,6 @@ describe('Lambda adapters & SAM template readiness', () => {
     expect(submitBlock).toContain('- dynamodb:GetItem');
     expect(submitBlock).toContain('- dynamodb:PutItem');
     expect(submitBlock).toContain('- dynamodb:UpdateItem');
-    expect(submitBlock).toContain('- dynamodb:ConditionCheckItem');
-    expect(submitBlock).toContain('- dynamodb:TransactWriteItems');
     expect(submitBlock).toContain('Resource: !GetAtt TruLenseCoreTable.Arn');
     expect(submitBlock).not.toContain('dynamodb:DeleteItem');
     expect(submitBlock).not.toContain('dynamodb:Scan');

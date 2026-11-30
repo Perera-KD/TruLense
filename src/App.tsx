@@ -11,12 +11,16 @@ import {
   type SubmitEvidencePayload,
 } from './services/companyService';
 import {
+  AUTH_STATE_CHANGE_EVENT,
   buildCognitoAuthorizeUrl,
   clearAuthToken,
+  ensureValidAccessToken,
+  getAuthSessionSummary,
   getAuthToken,
   handleCognitoCallback,
+  hasPendingCognitoCallback,
+  hasStoredSession,
   isCognitoConfigured,
-  isModeratorSession,
 } from './services/authService';
 import type { CompanyScoreResponse, DemoCompany, EvidenceRecord } from './types/trulense';
 import { Navbar, type ActiveScreen } from './components/Navbar';
@@ -49,8 +53,31 @@ export function App() {
   const [loadedEvidenceKey, setLoadedEvidenceKey] = useState<string>('');
   const [isSubmissionModalOpen, setIsSubmissionModalOpen] = useState(false);
   const cognitoEnabled = isCognitoConfigured();
-  const [isAuthenticated, setIsAuthenticated] = useState<boolean>(() => Boolean(getAuthToken()));
-  const isModerator = useMemo(() => (isAuthenticated ? isModeratorSession() : false), [isAuthenticated]);
+  const [authSummary, setAuthSummary] = useState(() => getAuthSessionSummary());
+  const [isAuthInitializing, setIsAuthInitializing] = useState<boolean>(
+    () =>
+      cognitoEnabled &&
+      (hasPendingCognitoCallback() || (!getAuthToken() && hasStoredSession())),
+  );
+  const isAuthenticated = Boolean(authSummary);
+  const isModerator = authSummary?.isModerator ?? false;
+
+  const syncAuthState = useCallback(() => {
+    setAuthSummary(getAuthSessionSummary());
+  }, []);
+
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const handleAuthChange = () => syncAuthState();
+    window.addEventListener(AUTH_STATE_CHANGE_EVENT, handleAuthChange);
+    window.addEventListener('storage', handleAuthChange);
+    window.addEventListener('focus', handleAuthChange);
+    return () => {
+      window.removeEventListener(AUTH_STATE_CHANGE_EVENT, handleAuthChange);
+      window.removeEventListener('storage', handleAuthChange);
+      window.removeEventListener('focus', handleAuthChange);
+    };
+  }, [syncAuthState]);
 
   const selectedCompany = useMemo(
     () => getCompanyById(companies, selectedCompanyId),
@@ -66,7 +93,10 @@ export function App() {
       try {
         const session = await handleCognitoCallback();
         if (active && session) {
-          setIsAuthenticated(true);
+          syncAuthState();
+        } else if (cognitoEnabled && !getAuthToken() && hasStoredSession()) {
+          await ensureValidAccessToken();
+          if (active) syncAuthState();
         }
         if (session && typeof window !== 'undefined' && window.location.search) {
           window.history.replaceState(null, '', window.location.pathname + window.location.hash);
@@ -74,9 +104,14 @@ export function App() {
       } catch (err) {
         if (active) {
           setSourceNotice(err instanceof Error ? err.message : 'Cognito sign-in failed.');
+          syncAuthState();
         }
         if (typeof window !== 'undefined' && window.location.search) {
           window.history.replaceState(null, '', window.location.pathname + window.location.hash);
+        }
+      } finally {
+        if (active) {
+          setIsAuthInitializing(false);
         }
       }
 
@@ -92,7 +127,7 @@ export function App() {
     return () => {
       active = false;
     };
-  }, []);
+  }, [cognitoEnabled, syncAuthState]);
 
   const loadCompanyDetails = useCallback(async (company: DemoCompany, source: DataSourceMode) => {
     const [evidenceRes, scoreRes, analysisRes] = await Promise.allSettled([
@@ -148,8 +183,8 @@ export function App() {
     setActiveScreen('profile');
   };
 
-  const handleSignIn = async () => {
-    const url = await buildCognitoAuthorizeUrl();
+  const handleSignIn = async (screenHint: 'login' | 'signup' = 'login') => {
+    const url = await buildCognitoAuthorizeUrl(screenHint);
     if (url && typeof window !== 'undefined') {
       window.location.assign(url);
     }
@@ -157,7 +192,7 @@ export function App() {
 
   const handleSignOut = () => {
     clearAuthToken();
-    setIsAuthenticated(false);
+    syncAuthState();
   };
 
   const handleSubmitEvidence = async (payload: SubmitEvidencePayload) => {
@@ -186,9 +221,11 @@ export function App() {
         onOpenSubmissionModal={() => setIsSubmissionModalOpen(true)}
         dataSource={dataSource}
         cognitoEnabled={cognitoEnabled}
+        isAuthInitializing={isAuthInitializing}
         isAuthenticated={isAuthenticated}
         isModerator={isModerator}
-        onSignIn={() => void handleSignIn()}
+        userLabel={authSummary?.label ?? null}
+        onSignIn={() => void handleSignIn('login')}
         onSignOut={handleSignOut}
       />
 

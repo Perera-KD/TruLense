@@ -7,7 +7,7 @@
 **TruLense** is an evidence-first consumer transparency platform that compares what companies promise in marketing pages and policy terms against verified customer reports, independent sources, and structured evidence.
 
 - **Repository:** https://github.com/Perera-KD/TruLense
-- **AWS Deployment Status:** **Not deployed.** Implemented and verified locally and in GitHub Actions CI (`ap-southeast-1` target; \$0.00 AWS spend).
+- **AWS Deployment Status:** **Backend deployed (`trulense-dev` in `ap-southeast-1`)**; frontend Amplify Hosting not yet deployed. Seeded with synthetic demo data; Bedrock disabled by default (`EnableBedrock=false`).
 
 ---
 
@@ -74,15 +74,15 @@ flowchart LR
   App --> Domain["Domain: Deterministic Scorer, Trust Ranker, AI Validator"]
   App --> LocalDB["LocalJsonStore (Local Dev)"]
   App --> MockAI["MockAiAnalyzer (Default)"]
-  API -.->|"AWS Target (Not Deployed)"| DDB["DynamoDBRepository -> DynamoDB"]
-  App -.->|"EnableBedrock=true (Not Deployed)"| Bedrock["BedrockAiAnalyzer -> Amazon Bedrock"]
+  API -->|"AWS Deployed (trulense-dev)"| DDB["DynamoDBRepository -> DynamoDB"]
+  App -.->|"EnableBedrock=true (Disabled)"| Bedrock["BedrockAiAnalyzer -> Amazon Bedrock"]
 ```
 
 ---
 
 ## 7. Technology Stack & Repository Structure
 
-| Layer | Implemented (Local / Code) | AWS Target (Not Deployed) |
+| Layer | Implemented (Local / Code) | AWS Environment (`trulense-dev`, `ap-southeast-1`) |
 | :--- | :--- | :--- |
 | **Frontend** | React 19, TypeScript, Vite, Tailwind CSS | AWS Amplify Hosting (`amplify.yml`) |
 | **Backend** | Node.js 22, TypeScript, `node:http` router | AWS Lambda (`arm64`) + HTTP API |
@@ -137,9 +137,10 @@ npm audit --omit=dev  # Production dependency audit
 **Implemented and tested locally / in CI:**
 - React frontend, Node.js/TypeScript backend, modular monolith, `LocalJsonStore` & `DynamoDBRepository` (mock-tested), `CognitoJwtVerifier` + `moderators` group enforcement, evidence submission & moderation, verified-only scoring & confidence, evidence trust ranking, `MockAiAnalyzer` & `BedrockAiAnalyzer` (mock-tested), `cfn-guard` Well-Architected CI guardrails, and AWS SAM template.
 
-**Not yet deployed or verified in a live AWS environment:**
-- API Gateway, Lambda, DynamoDB, Cognito Hosted UI, Amplify Hosting, and live Bedrock inference (`$0.00` spent; Bedrock disabled by default).
-- A formal Well-Architected review against a **deployed** AWS environment has not been performed yet; the repository contains local/IaC reviews (`20261128T044300Z-trul` and `20261128T100604Z-tl4e`).
+**Deployed and verified in AWS (`trulense-dev`, `ap-southeast-1`):**
+- API Gateway HTTP API, 3 Lambda functions (`nodejs22.x`, `arm64`), DynamoDB (`trulense-core-dev`, seeded with synthetic demo data), Cognito User Pool, CloudWatch Logs/Alarms, and AWS Budgets (public companies API verified HTTP 200; Bedrock disabled by default).
+- **Verified E2E moderation:** Authenticated contributor submission and moderator approval were successfully tested end-to-end against the deployed Cognito User Pool and `trulense-dev` API; the approved synthetic test record persisted in DynamoDB and appeared in the company's evidence records without altering the deterministic demo Promise Gap Score (synthetic test data remains distinct from genuine customer evidence).
+- **Not yet deployed:** Amplify Hosting frontend and live Bedrock inference (`EnableBedrock=false`). See [`docs/aws-well-architected-review.md`](docs/aws-well-architected-review.md) for the partial Well-Architected review against the deployed stack.
 
 ---
 

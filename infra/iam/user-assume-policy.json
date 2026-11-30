@@ -1,0 +1,12 @@
+
+{
+  "Version": "2012-10-17",
+  "Statement": [
+    {
+      "Sid": "AllowAssumeTruLenseSamDeployerRole",
+      "Effect": "Allow",
+      "Action": "sts:AssumeRole",
+      "Resource": "arn:aws:iam::685217148407:role/TruLenseSamDeployerRole"
+    }
+  ]
+}

@@ -24,8 +24,10 @@ interface SourceDrawerProps {
   score: DeterministicScoreResult;
   evidenceRecords: EvidenceRecord[];
   focusedClaimId: string | null;
+  focusedEvidenceId?: string | null;
   auditSnapshot?: SelfAuditSnapshotKey;
   onSelectClaim: (claimId: string | null) => void;
+  onSelectEvidence?: (evidenceId: string | null) => void;
   onClose: () => void;
 }
 
@@ -39,8 +41,10 @@ export function SourceDrawer({
   score,
   evidenceRecords,
   focusedClaimId,
+  focusedEvidenceId = null,
   auditSnapshot = 'after',
   onSelectClaim,
+  onSelectEvidence,
   onClose,
 }: SourceDrawerProps) {
   const dialogRef = useRef<HTMLDivElement>(null);
@@ -60,9 +64,15 @@ export function SourceDrawer({
     ? company.claims.find((c) => c.id === focusedClaimId) ?? null
     : null;
 
-  const visibleQuotes = focusedClaim
-    ? evidenceRecords.filter((e) => e.category === focusedClaim.category)
-    : evidenceRecords;
+  const focusedEvidence = focusedEvidenceId
+    ? evidenceRecords.find((e) => e.id === focusedEvidenceId) ?? null
+    : null;
+
+  const visibleQuotes = focusedEvidence
+    ? [focusedEvidence]
+    : focusedClaim
+      ? evidenceRecords.filter((e) => e.category === focusedClaim.category)
+      : evidenceRecords;
 
   return createPortal(
     <div
@@ -82,7 +92,11 @@ export function SourceDrawer({
         <div className="flex shrink-0 items-start justify-between gap-4 border-b border-[#E2E8F0] bg-[#F4F6F9] px-6 py-4">
           <div>
             <p className="text-xs font-semibold text-[#1D4ED8] uppercase">
-              {focusedClaim ? 'Evidence & Source Clause' : 'Why this verdict?'}
+              {focusedEvidence
+                ? 'Evidence Record Detail'
+                : focusedClaim
+                  ? 'Evidence & Source Clause'
+                  : 'Why this verdict?'}
             </p>
             <h2 id="source-drawer-title" className="mt-1 text-lg font-bold text-[#0F172A]">
               {company.name}
@@ -100,8 +114,30 @@ export function SourceDrawer({
         </div>
 
         <div className="flex-1 space-y-4 overflow-y-auto overscroll-contain px-6 py-5 text-sm text-[#0F172A]">
-          {/* Focused Claim View or Overall Score Context */}
-          {focusedClaim ? (
+          {/* Focused Evidence Detail, Focused Claim View, or Overall Score Context */}
+          {focusedEvidence ? (
+            <div className="rounded-md border border-[#1D4ED8]/30 bg-white p-4">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <span className="text-xs font-semibold text-[#475569] uppercase">
+                  {CLAIM_CATEGORY_LABELS[focusedEvidence.category]}
+                </span>
+                <EvidenceChip variant={focusedEvidence.verificationStatus} />
+              </div>
+              <p className="mt-2 text-xs text-[#475569]">
+                Provenance: <strong>{formatProvenanceLabel(focusedEvidence.provenance)}</strong> ·{' '}
+                {formatEvidenceTypeLabel(focusedEvidence.evidenceType)}
+              </p>
+              {onSelectEvidence && (
+                <button
+                  type="button"
+                  onClick={() => onSelectEvidence(null)}
+                  className="mt-3 text-xs font-semibold text-[#1D4ED8] hover:underline"
+                >
+                  Show all evidence &amp; score formula
+                </button>
+              )}
+            </div>
+          ) : focusedClaim ? (
             <div className="rounded-md border border-[#E2E8F0] bg-white p-4">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <span className="text-xs font-semibold text-[#475569] uppercase">

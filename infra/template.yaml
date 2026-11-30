@@ -262,6 +262,7 @@ Resources:
     Type: AWS::Serverless::Function
     Properties:
       FunctionName: !Sub trulense-read-companies-${EnvironmentName}
+      PermissionsBoundary: arn:aws:iam::685217148407:policy/TruLenseLambdaPermissionsBoundary
       CodeUri: ../
       Handler: server/infrastructure/aws/readHandler.handler
       ReservedConcurrentExecutions: !If
@@ -360,6 +361,7 @@ Resources:
     Type: AWS::Serverless::Function
     Properties:
       FunctionName: !Sub trulense-submit-evidence-${EnvironmentName}
+      PermissionsBoundary: arn:aws:iam::685217148407:policy/TruLenseLambdaPermissionsBoundary
       CodeUri: ../
       Handler: server/infrastructure/aws/submitHandler.handler
       ReservedConcurrentExecutions: !If
@@ -374,8 +376,6 @@ Resources:
                 - dynamodb:GetItem
                 - dynamodb:PutItem
                 - dynamodb:UpdateItem
-                - dynamodb:ConditionCheckItem
-                - dynamodb:TransactWriteItems
               Resource: !GetAtt TruLenseCoreTable.Arn
       Events:
         SubmitEvidence:
@@ -407,6 +407,7 @@ Resources:
     Type: AWS::Serverless::Function
     Properties:
       FunctionName: !Sub trulense-moderate-evidence-${EnvironmentName}
+      PermissionsBoundary: arn:aws:iam::685217148407:policy/TruLenseLambdaPermissionsBoundary
       CodeUri: ../
       Handler: server/infrastructure/aws/moderationHandler.handler
       ReservedConcurrentExecutions: !If
@@ -421,8 +422,6 @@ Resources:
                 - dynamodb:GetItem
                 - dynamodb:Query
                 - dynamodb:UpdateItem
-                - dynamodb:ConditionCheckItem
-                - dynamodb:TransactWriteItems
               Resource:
                 - !GetAtt TruLenseCoreTable.Arn
                 - !Sub ${TruLenseCoreTable.Arn}/index/GSI1
