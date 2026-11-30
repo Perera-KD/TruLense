@@ -15,6 +15,11 @@ Parameters:
     Default: http://localhost:5173
     AllowedPattern: '^(https://[a-zA-Z0-9.-]+(:[0-9]{1,5})?|http://localhost:(5173|3000|4173))$'
     ConstraintDescription: Must be a valid https:// origin (or http://localhost:5173|3000|4173 in dev) without a trailing slash.
+  AdditionalCorsAllowedOrigin:
+    Type: String
+    Default: ''
+    AllowedPattern: '^$|^(https://[a-zA-Z0-9.-]+(:[0-9]{1,5})?|http://localhost:(5173|3000|4173))$'
+    ConstraintDescription: Optional second https:// origin (e.g., Amplify Hosting URL) without a trailing slash.
   CognitoDomainPrefix:
     Type: String
     Default: ''
@@ -25,11 +30,21 @@ Parameters:
     Default: http://localhost:5173
     AllowedPattern: '^(https://[a-zA-Z0-9.-]+(:[0-9]{1,5})?(/[^\s]*)?|http://localhost:(5173|3000|4173)(/[^\s]*)?)$'
     ConstraintDescription: Must be a valid https:// callback URL (or http://localhost:5173|3000|4173 in dev).
+  AdditionalCognitoCallbackUrl:
+    Type: String
+    Default: ''
+    AllowedPattern: '^$|^(https://[a-zA-Z0-9.-]+(:[0-9]{1,5})?(/[^\s]*)?|http://localhost:(5173|3000|4173)(/[^\s]*)?)$'
+    ConstraintDescription: Optional second https:// callback URL (e.g., Amplify Hosting URL).
   CognitoLogoutUrl:
     Type: String
     Default: http://localhost:5173
     AllowedPattern: '^(https://[a-zA-Z0-9.-]+(:[0-9]{1,5})?(/[^\s]*)?|http://localhost:(5173|3000|4173)(/[^\s]*)?)$'
     ConstraintDescription: Must be a valid https:// logout URL (or http://localhost:5173|3000|4173 in dev).
+  AdditionalCognitoLogoutUrl:
+    Type: String
+    Default: ''
+    AllowedPattern: '^$|^(https://[a-zA-Z0-9.-]+(:[0-9]{1,5})?(/[^\s]*)?|http://localhost:(5173|3000|4173)(/[^\s]*)?)$'
+    ConstraintDescription: Optional second https:// logout URL (e.g., Amplify Hosting URL).
   AccountLambdaConcurrencyBudget:
     Type: Number
     Default: 10
@@ -102,6 +117,9 @@ Conditions:
   HasBudgetEmail: !Not [!Equals [!Ref BudgetAlertEmail, '']]
   HasAlarmEmail: !Not [!Equals [!Ref AlarmNotificationEmail, '']]
   HasCustomCognitoDomain: !Not [!Equals [!Ref CognitoDomainPrefix, '']]
+  HasAdditionalCorsOrigin: !Not [!Equals [!Ref AdditionalCorsAllowedOrigin, '']]
+  HasAdditionalCognitoCallback: !Not [!Equals [!Ref AdditionalCognitoCallbackUrl, '']]
+  HasAdditionalCognitoLogout: !Not [!Equals [!Ref AdditionalCognitoLogoutUrl, '']]
   IsBedrockEnabled: !Equals [!Ref EnableBedrock, 'true']
   UseReservedConcurrency: !Equals [!Ref EnableReservedConcurrency, 'true']
 
@@ -209,8 +227,10 @@ Resources:
         - COGNITO
       CallbackURLs:
         - !Ref CognitoCallbackUrl
+        - !If [HasAdditionalCognitoCallback, !Ref AdditionalCognitoCallbackUrl, !Ref AWS::NoValue]
       LogoutURLs:
         - !Ref CognitoLogoutUrl
+        - !If [HasAdditionalCognitoLogout, !Ref AdditionalCognitoLogoutUrl, !Ref AWS::NoValue]
       PreventUserExistenceErrors: ENABLED
       AccessTokenValidity: 60
       IdTokenValidity: 60
@@ -235,6 +255,7 @@ Resources:
       CorsConfiguration:
         AllowOrigins:
           - !Ref CorsAllowedOrigin
+          - !If [HasAdditionalCorsOrigin, !Ref AdditionalCorsAllowedOrigin, !Ref AWS::NoValue]
         AllowMethods:
           - GET
           - POST
