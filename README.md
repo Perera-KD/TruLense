@@ -8,6 +8,7 @@
 
 - **Repository:** https://github.com/Perera-KD/TruLense
 - **Live Frontend (AWS Amplify Hosting):** https://main.d5vkxgaxntqb7.amplifyapp.com
+- **Demo Video:** https://youtu.be/khEfG-0y6-E
 - **AWS Deployment Status:** **Backend (`trulense-dev` in `ap-southeast-1`) and Amplify Hosting frontend are deployed and verified live (HTTP 200).** Seeded with synthetic demo data; Amazon Bedrock is disabled by default (`EnableBedrock=false`); AWS CloudTrail is not yet configured (`F-02` open).
 
 ---
@@ -148,7 +149,7 @@ npm audit --omit=dev  # Production dependency audit
 ## 10. Hackathon & Architecture Documentation
 
 - **Hackathon Submission Suite:** [`docs/hackathon/PROJECT_OVERVIEW.md`](docs/hackathon/PROJECT_OVERVIEW.md), [`WELL_ARCHITECTED_REVIEW.md`](docs/hackathon/WELL_ARCHITECTED_REVIEW.md), [`IMPLEMENTED_IMPROVEMENT.md`](docs/hackathon/IMPLEMENTED_IMPROVEMENT.md), [`BEFORE_AND_AFTER.md`](docs/hackathon/BEFORE_AND_AFTER.md), [`EVIDENCE_INDEX.md`](docs/hackathon/EVIDENCE_INDEX.md)
-- **Demo Video & Script:** [`deliverables/hackathon-video/`](deliverables/hackathon-video/)
+- **Demo Video & Script:** https://youtu.be/khEfG-0y6-E · [`deliverables/hackathon-video/`](deliverables/hackathon-video/)
 - **Pre-Deployment Audit (Historical `2026-11-28`):** [`docs/PRE_DEPLOYMENT_AUDIT.md`](docs/PRE_DEPLOYMENT_AUDIT.md)
 - **Guardrails Mapping:** [`docs/GUARDRAILS.md`](docs/GUARDRAILS.md) | **Development Guide:** [`DEVELOPMENT.md`](DEVELOPMENT.md)
 - **Other Docs:** [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) · [`docs/API.md`](docs/API.md) · [`docs/DEPLOYMENT.md`](docs/DEPLOYMENT.md) · [`docs/TESTING.md`](docs/TESTING.md) · [`docs/adr/`](docs/adr/)
