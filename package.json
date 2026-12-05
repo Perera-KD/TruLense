@@ -16,7 +16,7 @@
   },
   "dependencies": {
     "@aws-sdk/client-bedrock-runtime": "^3.1179.0",
-    "@aws-sdk/client-dynamodb": "^3.1179.0",
+    "@aws-sdk/client-dynamodb": "^3.1183.0",
     "@aws-sdk/lib-dynamodb": "^3.1179.0",
     "esbuild": "^0.28.2",
     "lucide-react": "^0.469.0",
